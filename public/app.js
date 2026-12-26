@@ -26,7 +26,11 @@ const fmt = (n) => {
 };
 const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const avStyle = (seed) => { const h = hue(seed); return `background:linear-gradient(135deg,hsl(${h} 85% 68%),hsl(${(h + 55) % 360} 80% 56%))`; };
-const initial = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
+const initial = (s) => {
+  const t = String(s || '').trim();
+  if (!t) return '؟';
+  return [...t][0].toUpperCase();
+};
 
 let toastT;
 function toast(msg) {
@@ -203,8 +207,13 @@ function renderFeed() {
   if (!list.length) {
     $('#feedMsg').hidden = false;
     $('#feedMsg').innerHTML = S.tab === 'following'
-      ? '<div class="big">لسه مش متابع حد</div><p>افتح أي فيديو واضغط «متابعة» وتلاقي فيديوهاته هنا.</p>'
-      : '<div class="big">لسه مفيش فيديوهات</div><p>ارفع أول فيديو من الزرار اللي في النص.</p>';
+      ? '<div class="big">لسه مش متابع حد</div><p>افتح أي فيديو واضغط «متابعة» وتلاقي فيديوهاته هنا.</p><button class="primary" id="msgGo" style="max-width:220px">روح على «لك»</button>'
+      : '<div class="big">لسه مفيش فيديوهات</div><p>ارفع أول فيديو، وابعت اللينك لأصحابك.</p><button class="primary" id="msgGo" style="max-width:220px">ارفع فيديو</button>';
+    const mb = $('#msgGo');
+    if (mb) mb.addEventListener('click', () => {
+      if (S.tab === 'following') { S.tab = 'foryou'; $$('#feedSeg button').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'foryou')); renderFeed(); }
+      else openComposer();
+    });
     return;
   }
   S.list = list;
@@ -228,7 +237,7 @@ function itemEl(v, i) {
   if (v.w && v.h && v.w > v.h) el.classList.add('wide');
   const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
   el.innerHTML = `
-    <img class="poster" src="/poster/${v.id}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async" onerror="this.remove()">
+    <div class="poster" style="background-image:url('/poster/${v.id}')"></div>
     <div class="shade"></div>
     <div class="rail">
       <button class="act like${v.liked ? ' liked' : ''}" data-act="like" aria-label="إعجاب">
@@ -475,7 +484,7 @@ async function sendComment() {
     const list = $('#cmList');
     if (list.querySelector('.empty')) list.innerHTML = '';
     list.insertAdjacentHTML('afterbegin', `
-      <div class="cm"><i class="av" style="${avStyle(S.me.handle)}">${initial(S.me.n)}</i>
+      <div class="cm"><i class="av" style="${avStyle(S.me.handle)}">${initial(S.me.name || S.me.handle)}</i>
       <div class="txt"><div class="nm">@${escapeHtml(S.me.handle)}</div><div class="bd">${escapeHtml(r.comment.text)}</div></div></div>`);
     const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
     if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
@@ -514,7 +523,7 @@ function renderDiscover() {
 }
 function cellHtml(v) {
   return `<button class="cell" data-id="${v.id}">
-    <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async">
+    <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
     <span class="cv"><span dir="ltr">▶ ${fmt(v.views)}</span></span></button>`;
 }
 function bindCells(root) {
