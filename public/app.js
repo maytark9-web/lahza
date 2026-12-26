@@ -741,7 +741,7 @@ async function publish() {
     toast('الفيديو اتنشر');
     discoverCache = null;
     try {
-      const made = await api('/api/profile?h=' + encodeURIComponent(S.me.h));
+      const made = await api('/api/profile?h=' + encodeURIComponent(S.me.handle));
       if (made && made.videos && made.videos[0]) {
         const rec = recentMine().filter((v) => v.id !== made.videos[0].id);
         rec.unshift(made.videos[0]);

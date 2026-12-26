@@ -21,6 +21,7 @@ await page.setUserAgent(UA);
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 page.on('pageerror', (e) => log('PAGE ERROR:', e.message));
 page.on('console', (m) => { if (m.type() === 'error') log('CONSOLE:', m.text()); });
+page.on('response', (r) => { if (r.status() >= 400) log('HTTP', r.status(), r.url()); });
 
 const shot = async (n) => { await page.screenshot({ path: `${SHOTS}/${n}.png` }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
