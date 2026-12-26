@@ -1,4 +1,5 @@
 import { buildSignals, rankForYou, rankFollowing } from '/rank.js';
+import { t, getLang, setLang, applyLang, DOCS } from '/i18n.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -14,7 +15,7 @@ async function api(path, opts = {}) {
   });
   if (r.status === 401) { showAuth(); throw new Error('unauth'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'حصلت مشكلة، جرّب تاني.');
+  if (!r.ok) throw new Error(data.error || t('err.generic'));
   return data;
 }
 
@@ -100,12 +101,13 @@ const S = {
 
 /* ---------- boot ---------- */
 (async function init() {
+  applyLang();
   $('#tabbar').innerHTML = `
-    <button data-go="feed" class="on" aria-label="الرئيسية">${ICON.home}</button>
-    <button data-go="discover" aria-label="اكتشف">${ICON.search}</button>
-    <button data-go="upload" class="plus" aria-label="ارفع فيديو">${ICON.plus}</button>
-    <button data-go="inbox" aria-label="الرسايل">${ICON.inbox}<span class="badgeDot" id="tabBadge" hidden>0</span></button>
-    <button data-go="profile" aria-label="حسابي">${ICON.user}</button>`;
+    <button data-go="feed" class="on" aria-label="${t('nav.home')}">${ICON.home}</button>
+    <button data-go="discover" aria-label="${t('nav.discover')}">${ICON.search}</button>
+    <button data-go="upload" class="plus" aria-label="${t('nav.upload')}">${ICON.plus}</button>
+    <button data-go="inbox" aria-label="${t('nav.inbox')}">${ICON.inbox}<span class="badgeDot" id="tabBadge" hidden>0</span></button>
+    <button data-go="profile" aria-label="${t('nav.profile')}">${ICON.user}</button>`;
   $('#tabbar').addEventListener('click', onTab);
   $('#feedSeg').addEventListener('click', onFeedTab);
   $('#authSeg').addEventListener('click', onAuthMode);
@@ -124,6 +126,17 @@ const S = {
   $('#cTools').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openTool(b.dataset.tool); });
   $('#sndBack').addEventListener('click', () => go('feed'));
   $('#docBack').addEventListener('click', () => go(S.me ? 'profile' : 'feed'));
+  const flip = () => setLang(getLang() === 'ar' ? 'en' : 'ar');
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#langBtn') || e.target.closest('#langBtn2')) { e.preventDefault(); flip(); }
+  });
+  document.addEventListener('langchange', () => {
+    if (!S.me) return;
+    if (S.view === 'feed') renderFeed();
+    else if (S.view === 'profile' && S.profileHandle) openProfile(S.profileHandle);
+    else if (S.view === 'inbox') loadInbox();
+    else if (S.view === 'doc' && S.docOpen) openDoc(S.docOpen);
+  });
   $('#admBack').addEventListener('click', () => go('profile'));
   $('#cTerms').addEventListener('click', () => openDoc('terms'));
   document.addEventListener('click', (e) => {
@@ -162,7 +175,7 @@ function onAuthMode(e) {
   S.authMode = b.dataset.mode;
   $$('#authSeg button').forEach((x) => x.classList.toggle('on', x === b));
   $('#fldName').hidden = S.authMode !== 'up';
-  $('#aGo').textContent = S.authMode === 'up' ? 'اعمل حساب' : 'دخول';
+  $('#aGo').textContent = S.authMode === 'up' ? t('auth.doSignup') : t('auth.doLogin');
   $('#aPass').autocomplete = S.authMode === 'up' ? 'new-password' : 'current-password';
   $('#aErr').textContent = '';
 }
@@ -171,7 +184,7 @@ async function doAuth() {
   const pass = $('#aPass').value;
   const name = $('#aName').value.trim();
   $('#aErr').textContent = '';
-  if (!handle || !pass) return ($('#aErr').textContent = 'اكتب اسم المستخدم والباسورد.');
+  if (!handle || !pass) return ($('#aErr').textContent = t('auth.need'));
   $('#aGo').disabled = true;
   try {
     const body = S.authMode === 'up' ? { handle, pass, name } : { handle, pass };
@@ -249,8 +262,8 @@ function renderFeed() {
   if (!list.length) {
     $('#feedMsg').hidden = false;
     $('#feedMsg').innerHTML = S.tab === 'following'
-      ? '<div class="big">لسه مش متابع حد</div><p>افتح أي فيديو واضغط «متابعة» وتلاقي فيديوهاته هنا.</p><button class="primary" id="msgGo" style="max-width:220px">روح على «لك»</button>'
-      : '<div class="big">لسه مفيش فيديوهات</div><p>ارفع أول فيديو، وابعت اللينك لأصحابك.</p><button class="primary" id="msgGo" style="max-width:220px">ارفع فيديو</button>';
+      ? `<div class="big">${t('feed.emptyFollow')}</div><p>${t('feed.emptyFollowSub')}</p><button class="primary" id="msgGo" style="max-width:220px">${t('feed.goForyou')}</button>`
+      : `<div class="big">${t('feed.empty')}</div><p>${t('feed.emptySub')}</p><button class="primary" id="msgGo" style="max-width:220px">${t('feed.upload')}</button>`;
     const mb = $('#msgGo');
     if (mb) mb.addEventListener('click', () => {
       if (S.tab === 'following') { S.tab = 'foryou'; $$('#feedSeg button').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'foryou')); renderFeed(); }
@@ -287,7 +300,7 @@ function itemEl(v, i) {
       <button class="act" data-act="cmt" aria-label="تعليقات">
         ${ICON.cmt}<span>${fmt(v.comments)}</span></button>
       <button class="act" data-act="share" aria-label="مشاركة">
-        ${ICON.share}<span>مشاركة</span></button>
+        ${ICON.share}<span>${t('feed.share')}</span></button>
       <button class="act" data-act="more" aria-label="المزيد">
         <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="#fff" stroke="none"/></svg></button>
     </div>
@@ -303,7 +316,7 @@ function itemEl(v, i) {
   if (!v.mine && !v.followed) {
     const b = document.createElement('button');
     b.className = 'followChip';
-    b.textContent = 'متابعة';
+    b.textContent = t('feed.follow');
     b.style.cssText = 'margin-top:8px;background:var(--grad);color:#06060a;font-weight:800;font-size:12.5px;padding:5px 12px;border-radius:20px';
     b.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFollow(v, el, b); });
     el.querySelector('.meta').appendChild(b);
@@ -375,13 +388,13 @@ async function toggleLike(v, el) {
 
 async function toggleFollow(v, el, btn) {
   v.followed = !v.followed;
-  btn.textContent = v.followed ? 'متابَع' : 'متابعة';
+  btn.textContent = v.followed ? t('feed.followed') : t('feed.follow');
   btn.style.background = v.followed ? 'rgba(255,255,255,.16)' : 'var(--grad)';
   btn.style.color = v.followed ? '#fff' : '#06060a';
   v.followed ? S.following.add(v.uid) : S.following.delete(v.uid);
   try {
     await api('/api/follow', { method: 'POST', body: JSON.stringify({ uid: v.uid, on: v.followed }) });
-    toast(v.followed ? 'بقيت بتتابع @' + v.handle : 'شلت المتابعة');
+    toast(v.followed ? t('feed.followingNow') + ' @' + v.handle : t('feed.unfollowed'));
   } catch (e) { toast(e.message); }
 }
 
@@ -547,15 +560,15 @@ async function flushStats() {
 let cmVideo = null;
 async function openComments(v) {
   cmVideo = v;
-  $('#cmTitle').textContent = `التعليقات (${fmt(v.comments)})`;
-  $('#cmList').innerHTML = '<p class="empty">بتحمّل…</p>';
+  $('#cmTitle').textContent = `${t('comments.title')} (${fmt(v.comments)})`;
+  $('#cmList').innerHTML = `<p class="empty">${t('comments.loading')}</p>`;
   $('#comments').hidden = false;
   const r = await api('/api/comments?id=' + v.id);
   renderComments(r.items || []);
 }
 function renderComments(items) {
   const list = $('#cmList');
-  if (!items.length) { list.innerHTML = '<p class="empty">مفيش تعليقات. كن أول واحد.</p>'; return; }
+  if (!items.length) { list.innerHTML = `<p class="empty">${t('comments.empty')}</p>`; return; }
   list.innerHTML = items.map((c) => `
     <div class="cm">
       <i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>
@@ -571,7 +584,7 @@ async function sendComment() {
   try {
     const r = await api('/api/comment', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, text }) });
     cmVideo.comments = r.comments;
-    $('#cmTitle').textContent = `التعليقات (${fmt(r.comments)})`;
+    $('#cmTitle').textContent = `${t('comments.title')} (${fmt(r.comments)})`;
     const list = $('#cmList');
     if (list.querySelector('.empty')) list.innerHTML = '';
     list.insertAdjacentHTML('afterbegin', `
@@ -584,11 +597,11 @@ async function sendComment() {
 
 /* ---------- report ---------- */
 async function reportVideo(v) {
-  const why = window.prompt('بلّغ عن الفيديو ده. اكتب السبب (محتوى مخالف، سبام، تقليد صوت مغني…):');
+  const why = window.prompt(t('report.prompt'));
   if (why === null) return;
   try {
     const r = await api('/api/report', { method: 'POST', body: JSON.stringify({ vid: v.id, reason: why || 'بلاغ' }) });
-    toast(r.verdict === 'block' ? 'البلاغ اتسجل والفيديو اتشال' : 'البلاغ وصل للمراجعة، شكرًا');
+    toast(t('report.thanks'));
   } catch (e) { toast(e.message); }
 }
 
@@ -607,7 +620,7 @@ async function openAdmin() {
 
 function renderAdmin(items) {
   const el = $('#admList');
-  if (!items.length) { el.innerHTML = '<p class="empty">مفيش بلاغات. كل حاجة نضيفة.</p>'; return; }
+  if (!items.length) { el.innerHTML = `<p class="empty">${t('admin.empty')}</p>`; return; }
   el.innerHTML = items.map((r) => `
     <div class="row" style="align-items:flex-start">
       <div class="body">
@@ -615,8 +628,8 @@ function renderAdmin(items) {
         <div class="t2">${escapeHtml(r.reason || '')}${r.aiReason ? ' · ' + escapeHtml(r.aiReason) : ''}</div>
         <div class="t2">${r.video ? '«' + escapeHtml((r.video.cap || '').slice(0, 60)) + '» — @' + escapeHtml(r.video.handle || '') : 'الفيديو اتمسح'}</div>
         <div class="chips" style="margin-top:8px">
-          <button data-act="del" data-vid="${r.vid}" style="border-color:var(--like);color:var(--like)">امسح الفيديو</button>
-          <button data-act="keep" data-vid="${r.vid}">سيبه</button>
+          <button data-act="del" data-vid="${r.vid}" style="border-color:var(--like);color:var(--like)">${t('admin.delete')}</button>
+          <button data-act="keep" data-vid="${r.vid}">${t('admin.keep')}</button>
         </div>
       </div>
     </div>`).join('');
@@ -635,65 +648,20 @@ async function share(v) {
   if (navigator.share) {
     try { await navigator.share(data); return; } catch { }
   }
-  try { await navigator.clipboard.writeText(url); toast('اتنسخ اللينك'); }
+  try { await navigator.clipboard.writeText(url); toast(t('feed.linkCopied')); }
   catch { toast(url); }
 }
 
 
-const DOCS = {
-  terms: {
-    title: 'شروط الاستخدام',
-    body: `
-<p>لحظة منصة فيديو قصير. باستخدامك للمنصة إنت موافق على الشروط دي. لو مش موافق، متستخدمش المنصة.</p>
-<h2>مين يقدر يستخدم</h2>
-<p>لازم حساب باسم مستخدم وباسورد. إنت مسؤول عن أي حاجة تتنشر من حسابك.</p>
-<h2>المحتوى الممنوع</h2>
-<ul>
-<li>أي محتوى مخالف للقانون المصري أو فيه تحريض أو تهديد أو تنمّر.</li>
-<li>محتوى جنسي أو عنيف أو يخص أطفال بشكل مؤذي.</li>
-<li>انتحال شخصية حد تاني، أو نشر بيانات حد بدون موافقته.</li>
-<li>سبام أو محتوى مزيّف أو مضلّل.</li>
-</ul>
-<h2>الأغاني والموسيقى</h2>
-<p>أغاني الذكاء الاصطناعي مسموحة، وأغانيك اللي بتعملها بنفسك مسموحة.</p>
-<p>اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ لحن أو كلمات أغنية معروفة، أو رفع موسيقى تجارية مش مرخّصة. المحتوى ده بيتشال والحساب ممكن يتوقف.</p>
-<h2>حقوق المحتوى</h2>
-<p>إنت بتحتفظ بحقوق الفيديوهات اللي بترفعها. برفعك ليها إنت بتدينا حق عرضها داخل المنصة. لو حد بلّغ إن المحتوى بتاعه، ممكن نشيله.</p>
-<h2>البلاغات والحظر</h2>
-<p>أي مستخدم يقدر يبلّغ عن فيديو أو يحظر مستخدم تاني. البلاغات بتتراجع، والمحتوى المخالف بيتشال.</p>
-<h2>حذف الحساب</h2>
-<p>تقدر تحذف حسابك من صفحتك في أي وقت. الحذف بيشيل فيديوهاتك وبياناتك نهائيًا.</p>
-<p class="muted">آخر تحديث: ديسمبر ٢٠٢٦</p>`,
-  },
-  privacy: {
-    title: 'سياسة الخصوصية',
-    body: `
-<p>السياسة دي بتقول بنجمع إيه، وبنسعمله إيه، ومين بيشوفه.</p>
-<h2>اللي بنجمعه</h2>
-<ul>
-<li>اسم المستخدم والاسم اللي بتكتبه، والباسورد متخزّن مشفّر ومحدش يقدر يقراه.</li>
-<li>الفيديوهات والصور المصغرة اللي بترفعها، والتعليقات والرسايل اللي بتكتبها.</li>
-<li>تفاعلك: الإعجابات، المتابعات، والفيديوهات اللي بتتفرج عليها وبتكمّلها — عشان الفيد «لك» يترتب.</li>
-</ul>
-<h2>فين بيتخزن</h2>
-<p>البيانات والفيديوهات متخزنة على خدمات كلاودفلير وجيت هب بحساب صاحب المنصة. مفيش بيع للبيانات ولا مشاركة مع جهات إعلانات.</p>
-<h2>مين بيشوف إيه</h2>
-<p>الفيديوهات والتعليقات والاسم واسم المستخدم ظاهرين لكل مستخدمي المنصة. الرسايل الخاصة بينك وبين اللي بتبعتله بس. الباسورد محدش بيشوفه، ولا إحنا.</p>
-<h2>الكوكيز</h2>
-<p>كوكي واحدة بس، بتخليك مسجّل دخول. مفيش تتبّع إعلاني.</p>
-<h2>حذف بياناتك</h2>
-<p>من صفحتك: «حذف الحساب» بيمسح حسابك وفيديوهاتك وبياناتك. مفيش نسخة بتفضل بعد كده.</p>
-<p class="muted">آخر تحديث: ديسمبر ٢٠٢٦</p>`,
-  },
-};
-
 function openDoc(which) {
-  const d = DOCS[which] || DOCS.terms;
+  const bag = DOCS[getLang()] || DOCS.ar;
+  const d = bag[which] || bag.terms;
   S.view = 'doc';
   $('#vFeed').hidden = true; $('#vDiscover').hidden = true; $('#vProfile').hidden = true;
   $('#vInbox').hidden = true; $('#vThread').hidden = true; $('#vSound').hidden = true;
   $('#vDoc').hidden = false;
   $('#tabbar').hidden = true;
+  S.docOpen = which;
   $('#docTitle').textContent = d.title;
   $('#docBody').innerHTML = d.body;
   $('#vDoc').scrollTop = 0;
@@ -702,7 +670,7 @@ function openDoc(which) {
 /* ---------- inbox: notifications + dms ---------- */
 function ago(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
-  if (m < 1) return 'دلوقتي';
+  if (m < 1) return t('inbox.agoNow');
   if (m < 60) return m + ' د';
   const h = Math.round(m / 60);
   if (h < 24) return h + ' س';
@@ -741,7 +709,7 @@ async function loadInbox() {
 
 function renderNotifs(items) {
   const el = $('#notifList');
-  if (!items.length) { el.innerHTML = '<p class="empty">مفيش إشعارات لسه. أول ما حد يعمل لايك أو تعليق أو يتابعك هتلاقيه هنا.</p>'; return; }
+  if (!items.length) { el.innerHTML = `<p class="empty">${t('inbox.noNotifs')}</p>`; return; }
   el.innerHTML = items.map((n) => `
     <button class="row" data-uid="${n.from ? n.from.uid : ''}" data-vid="${n.vid || ''}">
       <i class="av" style="${avStyle(n.from ? n.from.handle : '?')}">${initial(n.from ? n.from.name || n.from.handle : '؟')}</i>
@@ -756,7 +724,7 @@ function renderNotifs(items) {
 
 function renderThreads(items) {
   const el = $('#dmList');
-  if (!items.length) { el.innerHTML = '<p class="empty">مفيش رسايل. افتح بروفايل أي حد واضغط «رسالة».</p>'; return; }
+  if (!items.length) { el.innerHTML = `<p class="empty">${t('inbox.noDms')}</p>`; return; }
   el.innerHTML = items.map((t) => `
     <button class="row" data-uid="${t.uid}" data-name="${escapeHtml(t.name || t.handle)}">
       <i class="av" style="${avStyle(t.handle)}">${initial(t.name || t.handle)}</i>
@@ -798,7 +766,7 @@ async function loadThread() {
   const items = r.items || [];
   box.innerHTML = items.length
     ? items.map((m) => `<div class="bub ${m.from === S.me.id ? 'me' : 'them'}">${escapeHtml(m.text)}</div>`).join('')
-    : '<p class="empty">ابدأ الكلام.</p>';
+    : `<p class="empty">${t('inbox.startChat')}</p>`;
   box.scrollTop = box.scrollHeight;
   refreshBadge();
 }
@@ -899,14 +867,14 @@ async function openProfile(handle) {
   $('#pName').textContent = u.name || u.handle;
   $('#pHandle').textContent = '@' + u.handle;
   $('#pStats').innerHTML = `
-    <div><b>${fmt(r.counts.videos)}</b><span>فيديو</span></div>
-    <div><b>${fmt(r.counts.followers)}</b><span>متابِع</span></div>
-    <div><b>${fmt(r.counts.following)}</b><span>متابَع</span></div>
-    <div><b>${fmt(r.counts.likes)}</b><span>إعجاب</span></div>`;
+    <div><b>${fmt(r.counts.videos)}</b><span>${t('profile.videos')}</span></div>
+    <div><b>${fmt(r.counts.followers)}</b><span>${t('profile.followers')}</span></div>
+    <div><b>${fmt(r.counts.following)}</b><span>${t('profile.following')}</span></div>
+    <div><b>${fmt(r.counts.likes)}</b><span>${t('profile.likes')}</span></div>`;
   const acts = $('#pActions');
   acts.innerHTML = '';
   if (r.isMe) {
-    acts.innerHTML = `<button class="primary" id="pNew">ارفع فيديو</button><button class="ghostBtn" id="pOut">خروج</button>`;
+    acts.innerHTML = `<button class="primary" id="pNew">${t('profile.upload')}</button><button class="ghostBtn" id="pOut">${t('profile.logout')}</button>`;
     $('#pNew').addEventListener('click', openComposer);
     $('#pOut').addEventListener('click', async () => {
       await api('/api/logout', { method: 'POST' });
@@ -915,10 +883,10 @@ async function openProfile(handle) {
     const del = document.createElement('button');
     del.className = 'ghostBtn';
     del.style.color = '#FF7B8F';
-    del.textContent = 'حذف الحساب';
+    del.textContent = t('profile.delete');
     del.addEventListener('click', async () => {
-      if (!confirm('حذف الحساب بيمسح كل فيديوهاتك وبياناتك نهائيًا. متأكد؟')) return;
-      if (!confirm('آخر تأكيد: مفيش رجوع بعد كده.')) return;
+      if (!confirm(t('profile.delete1'))) return;
+      if (!confirm(t('profile.delete2'))) return;
       try {
         await api('/api/account', { method: 'DELETE' });
         localStorage.clear();
@@ -929,14 +897,14 @@ async function openProfile(handle) {
     if (S.isAdmin) {
       const adm = document.createElement('button');
       adm.className = 'ghostBtn';
-      adm.textContent = 'لوحة المراجعة';
+      adm.textContent = t('profile.review');
       adm.addEventListener('click', openAdmin);
       acts.appendChild(adm);
     }
   } else {
     const b = document.createElement('button');
     b.className = r.following ? 'ghostBtn' : 'primary';
-    b.textContent = r.following ? 'متابَع' : 'متابعة';
+    b.textContent = r.following ? t('feed.followed') : t('feed.follow');
     b.addEventListener('click', async () => {
       try {
         await api('/api/follow', { method: 'POST', body: JSON.stringify({ uid: u.id, on: !r.following }) });
@@ -946,17 +914,17 @@ async function openProfile(handle) {
     acts.appendChild(b);
     const dm = document.createElement('button');
     dm.className = 'ghostBtn';
-    dm.textContent = 'رسالة';
+    dm.textContent = t('inbox.msg');
     dm.addEventListener('click', () => openThread(u.id, u.name || u.handle));
     acts.appendChild(dm);
     const blk = document.createElement('button');
     blk.className = 'ghostBtn';
-    blk.textContent = 'حظر';
+    blk.textContent = t('profile.block');
     blk.addEventListener('click', async () => {
-      if (!confirm('حظر @' + u.handle + '؟ فيديوهاته مش هتظهرلك ومش هيقدر يبعتلك.')) return;
+      if (!confirm(t('profile.blockAsk') + u.handle + '?')) return;
       try {
         await api('/api/block', { method: 'POST', body: JSON.stringify({ uid: u.id, on: true }) });
-        toast('اتحظر'); go('feed'); loadFeed();
+        toast(t('profile.blocked')); go('feed'); loadFeed();
       } catch (e) { toast(e.message); }
     });
     acts.appendChild(blk);
@@ -1005,7 +973,7 @@ function openComposer() {
   $('#cEdit').hidden = true;
   $('#cFile').value = '';
   $('#cCap').value = '';
-  $('#cHint').textContent = 'أقصى حجم ٤٠ ميجا · لحد دقيقتين';
+  $('#cHint').textContent = t('composer.hint');
   S.pending = null;
   S.edit = { trim: null, speed: 1, filter: '', overlay: null, sound: null };
   $('#cPanel').hidden = true;
@@ -1027,13 +995,13 @@ async function useFile(file) {
   $('#composer').hidden = false;
   const MAX = 40 * 1024 * 1024;
   if (file.size > MAX) {
-    $('#cHint').textContent = `الملف ${(file.size / 1048576).toFixed(0)} ميجا وأقصى حاجة ٤٠. جرّب مقطع أقصر.`;
+    $('#cHint').textContent = t('composer.tooBig');
     return;
   }
-  $('#cHint').textContent = 'بنجهّز الفيديو…';
+  $('#cHint').textContent = t('composer.uploading');
   try {
     const meta = await probe(file);
-    if (meta.dur > 125) { $('#cHint').textContent = 'المقطع أطول من دقيقتين. قصّره وجرّب تاني.'; return; }
+    if (meta.dur > 125) { $('#cHint').textContent = t('composer.tooLong'); return; }
     const poster = await makePoster(file);
     S.pending = { file, poster, ...meta };
     const pv = $('#cPrev');
@@ -1048,7 +1016,7 @@ async function useFile(file) {
     $('#cPanel').hidden = true;
     $$('#cTools button').forEach((b) => b.classList.remove('on'));
   } catch (err) {
-    $('#cHint').textContent = 'مش عارفين نقرا الفيديو ده. جرّب فيديو تاني.';
+    $('#cHint').textContent = t('composer.badFile');
   }
 }
 
@@ -1078,9 +1046,9 @@ function openTool(tool) {
   if (tool === 'trim') {
     const t = S.edit.trim || [0, dur];
     panel.innerHTML = `
-      <label><span>من</span><b id="tStartV">${t[0].toFixed(1)} ث</b></label>
+      <label><span>${t('tool.from')}</span><b id="tStartV">${t[0].toFixed(1)} ث</b></label>
       <input type="range" id="tStart" min="0" max="${dur.toFixed(1)}" step="0.1" value="${t[0]}">
-      <label><span>لحد</span><b id="tEndV">${t[1].toFixed(1)} ث</b></label>
+      <label><span>${t('tool.to')}</span><b id="tEndV">${t[1].toFixed(1)} ث</b></label>
       <input type="range" id="tEnd" min="0" max="${dur.toFixed(1)}" step="0.1" value="${t[1]}">`;
     const st = $('#tStart'), en = $('#tEnd');
     const sync = () => {
@@ -1098,23 +1066,23 @@ function openTool(tool) {
   if (tool === 'cover') {
     panel.innerHTML = `<label><span>حرّك واختار اللحظة</span><b id="cvV">0.0 ث</b></label>
       <input type="range" id="cvRange" min="0" max="${dur.toFixed(1)}" step="0.1" value="0">
-      <button class="primary sm" id="cvTake">خد الغلاف من هنا</button>`;
+      <button class="primary sm" id="cvTake">${t('tool.takeCover')}</button>`;
     const r = $('#cvRange');
     r.addEventListener('input', () => { if (v) v.currentTime = Number(r.value); $('#cvV').textContent = Number(r.value).toFixed(1) + ' ث'; });
     $('#cvTake').addEventListener('click', async () => {
       const blob = await grabFrame(v);
-      if (blob) { S.pending.poster = blob; toast('الغلاف اتاخد من اللحظة دي'); }
+      if (blob) { S.pending.poster = blob; toast(t('tool.coverTaken')); }
     });
   }
 
   if (tool === 'text') {
     const o = S.edit.overlay || { text: '', pos: 'bottom', color: '#ffffff' };
-    panel.innerHTML = `<input id="txIn" placeholder="اكتب النص اللي على الفيديو" value="${escapeHtml(o.text)}" maxlength="90"
+    panel.innerHTML = `<input id="txIn" placeholder="${t('tool.textPh')}" value="${escapeHtml(o.text)}" maxlength="90"
         style="background:#0a0a12;border:1px solid var(--line);border-radius:12px;padding:11px;outline:none">
       <div class="chips" id="txPos">
-        <button data-pos="top" class="${o.pos === 'top' ? 'on' : ''}">فوق</button>
-        <button data-pos="mid" class="${o.pos === 'mid' ? 'on' : ''}">وسط</button>
-        <button data-pos="bottom" class="${o.pos === 'bottom' ? 'on' : ''}">تحت</button>
+        <button data-pos="top" class="${o.pos === 'top' ? 'on' : ''}">${t('tool.top')}</button>
+        <button data-pos="mid" class="${o.pos === 'mid' ? 'on' : ''}">${t('tool.mid')}</button>
+        <button data-pos="bottom" class="${o.pos === 'bottom' ? 'on' : ''}">${t('tool.bottom')}</button>
       </div>
       <div class="chips" id="txColor">
         ${['#ffffff', '#ffd166', '#21d4a0', '#ff5c7a', '#7c5cff'].map((c) => `<button data-c="${c}" style="background:${c};width:34px;height:30px;border-radius:9px" class="${o.color === c ? 'on' : ''}"></button>`).join('')}
@@ -1165,8 +1133,8 @@ function openTool(tool) {
 
   if (tool === 'sound') {
     panel.innerHTML = `<div id="sndList"><p class="empty" style="padding:8px">بتحمّل…</p></div>
-      <button class="ghostBtn" id="sndUp" style="border-radius:12px;padding:10px;font-weight:800">ارفع صوت من عندك</button>
-      <p class="hint" style="text-align:start">صوتك أو صوت مرخّص بترخيص مفتوح. مفيش موسيقى تجارية.</p>
+      <button class="ghostBtn" id="sndUp" style="border-radius:12px;padding:10px;font-weight:800">${t('tool.uploadSound')}</button>
+      <p class="hint" style="text-align:start">${t('tool.soundNote')}</p>
       <input type="file" id="sndFile" accept="audio/*" hidden>`;
     $('#sndUp').addEventListener('click', () => $('#sndFile').click());
     $('#sndFile').addEventListener('change', uploadSound);
@@ -1189,20 +1157,20 @@ function renderSounds() {
   const box = $('#sndList');
   if (!box) return;
   const cur = S.edit.sound ? S.edit.sound.id : '';
-  box.innerHTML = `<div class="sndRow" data-id=""><span class="t">بدون صوت</span>${cur ? '' : '<span class="u">مختار</span>'}</div>` +
+  box.innerHTML = `<div class="sndRow" data-id=""><span class="t">${t('tool.noSound')}</span>${cur ? '' : '<span class="u">مختار</span>'}</div>` +
     (SOUNDS || []).map((s2) => `<div class="sndRow" data-id="${s2.id}"><span class="t">${escapeHtml(s2.title)}</span><span class="u">${s2.id === cur ? 'مختار' : (s2.uses || 0) + ' فيديو'}</span></div>`).join('');
   $$('#sndList .sndRow').forEach((row) => row.addEventListener('click', () => {
     const id = row.dataset.id;
     S.edit.sound = id ? ((SOUNDS || []).find((x) => x.id === id) || null) : null;
     renderSounds();
-    toast(id ? 'الصوت هيتحط على الفيديو' : 'من غير صوت');
+    toast(id ? t('tool.soundPicked') : t('tool.soundNone'));
   }));
 }
 
 async function uploadSound(e) {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
-  if (f.size > 8 * 1024 * 1024) return toast('أقصى حجم للصوت ٨ ميجا');
+  if (f.size > 8 * 1024 * 1024) return toast(t('tool.soundBig'));
   const title = (window.prompt('اسم الصوت؟', f.name.replace(/\.[^.]+$/, '')) || 'صوت').slice(0, 60);
   try {
     const init = await api('/api/sound/init', { method: 'POST', body: JSON.stringify({ size: f.size, title }) });
@@ -1211,7 +1179,7 @@ async function uploadSound(e) {
     SOUNDS = [snd, ...(SOUNDS || []).filter((x) => x.id !== init.id)];
     S.edit.sound = snd;
     renderSounds();
-    toast('الصوت اترفع واتحط على الفيديو');
+    toast(t('tool.soundUploaded'));
   } catch (err) { toast(err.message); }
 }
 
@@ -1271,11 +1239,11 @@ function put(url, blob, type, onProgress) {
     x.setRequestHeader('Content-Type', type);
     x.upload.onprogress = (e) => e.lengthComputable && onProgress && onProgress(e.loaded / e.total);
     x.onload = () => (x.status >= 200 && x.status < 300 ? res(JSON.parse(x.responseText || '{}')) : rej(new Error(safeErr(x))));
-    x.onerror = () => rej(new Error('الشبكة وقعت، جرّب تاني.'));
+    x.onerror = () => rej(new Error(t('err.network')));
     x.send(blob);
   });
 }
-function safeErr(x) { try { return JSON.parse(x.responseText).error || 'فشل الرفع'; } catch { return 'فشل الرفع'; } }
+function safeErr(x) { try { return JSON.parse(x.responseText).error || t('err.upload'); } catch { return t('err.upload'); } }
 
 async function publish() {
   if (!S.pending) return;
@@ -1297,7 +1265,7 @@ async function publish() {
       label.textContent = Math.round(f * 100) + '٪';
     });
     if (p.poster) await put('/api/video/' + init.id + '/poster', p.poster, 'image/jpeg');
-    label.textContent = 'بننشر…';
+    label.textContent = t('composer.publishing');
     let review = 'ok';
     const pubRes = await api('/api/video/' + init.id + '/publish', {
       method: 'POST',
@@ -1312,7 +1280,7 @@ async function publish() {
     });
     review = pubRes.review || 'ok';
     closeComposer();
-    toast(review === 'review' ? 'الفيديو اتنشر وهو تحت المراجعة' : 'الفيديو اتنشر');
+    toast(review === 'review' ? t('composer.publishedReview') : t('composer.published'));
     discoverCache = null;
     try {
       const made = await api('/api/profile?h=' + encodeURIComponent(S.me.handle));
@@ -1354,7 +1322,7 @@ function pickMime() {
 async function openRecorder() {
   $('#composer').hidden = true;
   $('#recorder').hidden = false;
-  $('#recHint').textContent = 'دوس الدايرة عشان تبدأ';
+  $('#recHint').textContent = t('rec.hint');
   $('#recTime').textContent = '٠٠:٠٠';
   await startCam();
 }
@@ -1368,7 +1336,7 @@ async function startCam() {
       audio: { echoCancellation: true, noiseSuppression: true },
     });
   } catch (e) {
-    $('#recHint').textContent = 'مش قادرين نفتح الكاميرا. لازم تسمح للموقع بالكاميرا من إعدادات المتصفح.';
+    $('#recHint').textContent = t('rec.noCam');
     return;
   }
   REC.mime = mime;
@@ -1410,7 +1378,7 @@ function toggleRec() {
   try {
     REC.rec = new MediaRecorder(REC.stream, REC.mime ? { mimeType: REC.mime, videoBitsPerSecond: 2500000 } : undefined);
   } catch (e) {
-    $('#recHint').textContent = 'التسجيل مش مدعوم في المتصفح ده.';
+    $('#recHint').textContent = t('rec.noSupport');
     return;
   }
   REC.rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
@@ -1419,7 +1387,7 @@ function toggleRec() {
   REC.on = true;
   REC.t0 = Date.now();
   $('#recBtn').classList.add('on');
-  $('#recHint').textContent = 'بتسجل… دوس تاني عشان توقف';
+  $('#recHint').textContent = t('rec.recording');
   REC.timer = setInterval(() => {
     const ms = Date.now() - REC.t0;
     $('#recTime').textContent = fmtTime(ms);
@@ -1432,7 +1400,7 @@ function stopRec() {
   REC.on = false;
   clearInterval(REC.timer);
   $('#recBtn').classList.remove('on');
-  $('#recHint').textContent = 'بنجهّز الفيديو…';
+  $('#recHint').textContent = t('rec.preparing');
   REC.rec.stop();
 }
 
@@ -1441,7 +1409,7 @@ async function onRecStopped() {
   const blob = new Blob(REC.chunks, { type });
   stopCam();
   $('#recorder').hidden = true;
-  if (!blob.size) { toast('التسجيل فاضي، جرّب تاني'); return; }
+  if (!blob.size) { toast(t('rec.empty')); return; }
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
   const file = new File([blob], 'rec.' + ext, { type });
   if (blob.size > 40 * 1024 * 1024) { toast('التسجيل أكبر من ٤٠ ميجا، صوّر مقطع أقصر'); return; }

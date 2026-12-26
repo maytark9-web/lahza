@@ -26,20 +26,21 @@
 <section id="auth" class="auth" hidden>
   <div class="authHead">
     <div class="mark">لحظة</div>
-    <p class="tag">لحظاتك في فيديو قصير.</p>
+    <p class="tag" data-i18n="app.tagline">لحظاتك في فيديو قصير.</p>
   </div>
   <div class="authCard">
     <div class="seg" id="authSeg">
-      <button data-mode="in" class="on">تسجيل دخول</button>
-      <button data-mode="up">حساب جديد</button>
+      <button data-mode="in" class="on" data-i18n="auth.login">تسجيل دخول</button>
+      <button data-mode="up" data-i18n="auth.signup">حساب جديد</button>
     </div>
-    <label class="fld"><span>اسم المستخدم</span><input id="aHandle" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="hema" autocomplete="username"></label>
-    <label class="fld" id="fldName" hidden><span>الاسم اللي يظهر</span><input id="aName" placeholder="هيما" autocomplete="nickname"></label>
-    <label class="fld"><span>الباسورد</span><input id="aPass" type="password" placeholder="٦ حروف على الأقل" autocomplete="current-password"></label>
+    <label class="fld"><span data-i18n="auth.handle">اسم المستخدم</span><input id="aHandle" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="hema" autocomplete="username"></label>
+    <label class="fld" id="fldName" hidden><span data-i18n="auth.name">الاسم اللي يظهر</span><input id="aName" placeholder="هيما" autocomplete="nickname"></label>
+    <label class="fld"><span data-i18n="auth.pass">الباسورد</span><input id="aPass" type="password" placeholder="٦ حروف على الأقل" data-i18n-ph="auth.passHint" autocomplete="current-password"></label>
     <p class="err" id="aErr"></p>
-    <button id="aGo" class="primary">دخول</button>
+    <button id="aGo" class="primary" data-i18n="auth.doLogin">دخول</button>
   </div>
-  <p class="fine">حسابك على لحظة بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.</p>
+  <p class="fine" data-i18n="auth.fine">حسابك على لحظة بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.</p>
+  <p class="fine"><button id="langBtn2" style="color:var(--a2);font-weight:800;font-size:12.5px;text-decoration:underline" data-i18n="lang.switch">English</button></p>
 </section>
 
 <main id="main" hidden>
@@ -47,8 +48,8 @@
   <section id="vFeed" class="view">
     <div class="feedTop">
       <div class="seg segTop" id="feedSeg">
-        <button data-tab="foryou" class="on">لك</button>
-        <button data-tab="following">متابَعين</button>
+        <button data-tab="foryou" class="on" data-i18n="feed.foryou">لك</button>
+        <button data-tab="following" data-i18n="feed.following">متابَعين</button>
       </div>
       <button id="soundBtn" class="roundBtn" aria-label="الصوت"></button>
     </div>
@@ -57,19 +58,19 @@
   </section>
 
   <section id="vDiscover" class="view" hidden>
-    <header class="pageHead"><h1>اكتشف</h1></header>
+    <header class="pageHead"><h1 data-i18n="discover.title">اكتشف</h1></header>
     <div class="searchWrap">
-      <input id="q" placeholder="دوّر على فيديو أو هاشتاج" inputmode="search">
+      <input id="q" placeholder="دوّر على فيديو أو هاشتاج" data-i18n-ph="discover.search" inputmode="search">
     </div>
     <div id="tagList" class="tagList"></div>
     <div id="gridDiscover" class="grid"></div>
   </section>
 
   <section id="vInbox" class="view" hidden>
-    <header class="pageHead"><h1>الرسايل</h1></header>
+    <header class="pageHead"><h1 data-i18n="inbox.title">الرسايل</h1></header>
     <div class="seg inboxSeg" id="inboxSeg">
-      <button data-tab="notifs" class="on">الإشعارات</button>
-      <button data-tab="dms">الرسايل</button>
+      <button data-tab="notifs" class="on" data-i18n="inbox.notifs">الإشعارات</button>
+      <button data-tab="dms" data-i18n="inbox.dms">الرسايل</button>
     </div>
     <div id="notifList" class="list"></div>
     <div id="dmList" class="list" hidden></div>
@@ -82,8 +83,8 @@
     </header>
     <div id="thMsgs" class="msgs"></div>
     <div class="cmBar threadBar">
-      <input id="thInput" placeholder="اكتب رسالة…" maxlength="600">
-      <button id="thSend" class="primary sm">إرسال</button>
+      <input id="thInput" placeholder="اكتب رسالة…" maxlength="600" data-i18n-ph="inbox.dmPh">
+      <button id="thSend" class="primary sm" data-i18n="comments.send">إرسال</button>
     </div>
   </section>
 
@@ -123,9 +124,11 @@
     <div id="pGrid" class="grid"></div>
     <p class="empty" id="pEmpty" hidden>لسه مفيش فيديوهات هنا.</p>
     <footer class="foot">
-      <button data-doc="terms">شروط الاستخدام</button>
+      <button data-doc="terms" data-i18n="profile.terms">شروط الاستخدام</button>
       <span>·</span>
-      <button data-doc="privacy">سياسة الخصوصية</button>
+      <button data-doc="privacy" data-i18n="profile.privacy">سياسة الخصوصية</button>
+      <span>·</span>
+      <button id="langBtn" data-i18n="lang.switch">English</button>
     </footer>
   </section>
 
@@ -139,42 +142,42 @@
   <div id="composer" class="sheetWrap" hidden>
     <div class="sheet">
       <div class="sheetGrip"></div>
-      <h2>فيديو جديد</h2>
+      <h2 data-i18n="composer.title">فيديو جديد</h2>
       <div id="cPick" class="pick">
         <input id="cFile" type="file" accept="video/*" hidden>
-        <button class="primary" id="cRecord">صوّر فيديو دلوقتي</button>
-        <button class="ghostBtn" id="cChoose" style="border-radius:14px;padding:13px;font-weight:800">اختار من المعرض</button>
-        <p class="hint" id="cHint">أقصى حجم ٤٠ ميجا · لحد دقيقتين</p>
+        <button class="primary" id="cRecord" data-i18n="composer.record">صوّر فيديو دلوقتي</button>
+        <button class="ghostBtn" id="cChoose" style="border-radius:14px;padding:13px;font-weight:800" data-i18n="composer.pick">اختار من المعرض</button>
+        <p class="hint" id="cHint" data-i18n="composer.hint">أقصى حجم ٤٠ ميجا · لحد دقيقتين</p>
       </div>
       <div id="cEdit" hidden>
         <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><span id="cDur" class="chip"></span></div>
-        <label class="fld"><span>الكلام على الفيديو</span><textarea id="cCap" rows="3" placeholder="اكتب حاجة… واستخدم #هاشتاج"></textarea></label>
+        <label class="fld"><span data-i18n="composer.caption">الكلام على الفيديو</span><textarea id="cCap" rows="3" placeholder="اكتب حاجة… واستخدم #هاشتاج" data-i18n-ph="composer.captionPh"></textarea></label>
         <div id="cTags" class="tags"></div>
         <div class="tools" id="cTools">
-          <button data-tool="trim">قص</button>
-          <button data-tool="cover">الغلاف</button>
-          <button data-tool="text">نص</button>
-          <button data-tool="speed">سرعة</button>
-          <button data-tool="filter">فلتر</button>
-          <button data-tool="sound">صوت</button>
+          <button data-tool="trim" data-i18n="tool.trim">قص</button>
+          <button data-tool="cover" data-i18n="tool.cover">الغلاف</button>
+          <button data-tool="text" data-i18n="tool.text">نص</button>
+          <button data-tool="speed" data-i18n="tool.speed">سرعة</button>
+          <button data-tool="filter" data-i18n="tool.filter">فلتر</button>
+          <button data-tool="sound" data-i18n="tool.sound">صوت</button>
         </div>
         <div id="cPanel" class="panel" hidden></div>
-        <p class="notice" id="cNotice">أغاني الذكاء الاصطناعي مسموحة هنا. اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ أغنية معروفة. <button id="cTerms">اقرا الشروط</button></p>
+        <p class="notice" id="cNotice"><span data-i18n="composer.notice">أغاني الذكاء الاصطناعي مسموحة هنا. اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ أغنية معروفة.</span> <button id="cTerms" data-i18n="composer.terms">اقرا الشروط</button></p>
         <div class="prog" id="cProg" hidden><i></i><span></span></div>
-        <button class="primary" id="cGo">انشر</button>
+        <button class="primary" id="cGo" data-i18n="composer.publish">انشر</button>
       </div>
-      <button class="ghostX" id="cClose">إلغاء</button>
+      <button class="ghostX" id="cClose" data-i18n="composer.cancel">إلغاء</button>
     </div>
   </div>
 
   <div id="comments" class="sheetWrap" hidden>
     <div class="sheet sheetTall">
       <div class="sheetGrip"></div>
-      <h2 id="cmTitle">التعليقات</h2>
+      <h2 id="cmTitle" data-i18n="comments.title">التعليقات</h2>
       <div id="cmList" class="cmList"></div>
       <div class="cmBar">
-        <input id="cmInput" placeholder="اكتب تعليق…" maxlength="300">
-        <button id="cmSend" class="primary sm">إرسال</button>
+        <input id="cmInput" placeholder="اكتب تعليق…" maxlength="300" data-i18n-ph="comments.ph">
+        <button id="cmSend" class="primary sm" data-i18n="comments.send">إرسال</button>
       </div>
     </div>
   </div>
@@ -189,7 +192,7 @@
       </button>
     </div>
     <div class="recBar">
-      <p class="recHint" id="recHint">دوس الدايرة عشان تبدأ</p>
+      <p class="recHint" id="recHint" data-i18n="rec.hint">دوس الدايرة عشان تبدأ</p>
       <button id="recBtn" class="recDot" aria-label="تسجيل"><i></i></button>
       <div class="recGhost"></div>
     </div>
