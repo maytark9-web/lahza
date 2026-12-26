@@ -8,8 +8,8 @@ export function buildSignals(history, followingIds) {
   const seen = new Set();
   for (const h of history) {
     if (!h || !h.id) continue;
-    seen.add(h.id);
     const pct = Math.max(0, Math.min(1, h.pct || 0));
+    if (pct >= 0.35) seen.add(h.id);
     const w = pct * (h.done ? 1.3 : 1);
     if (w <= 0.05) continue;
     for (const t of h.tags || []) tagW.set(t, (tagW.get(t) || 0) + w);
@@ -47,24 +47,27 @@ export function score(v, sig, now) {
   return s;
 }
 
-export function rankForYou(items, sig, now = Date.now()) {
-  const scored = items.map((v) => ({ v, s: score(v, sig, now) }));
+function orderGroup(arr, sig, now) {
+  const scored = arr.map((v) => ({ v, s: score(v, sig, now) }));
   scored.sort((a, b) => b.s - a.s);
-
   const out = [];
-  const perAuthor = new Map();
   const rest = [];
+  const perAuthor = new Map();
   for (const { v } of scored) {
     const c = perAuthor.get(v.uid) || 0;
-    if (c >= 3 && out.length < items.length) {
-      rest.push(v);
-      continue;
-    }
+    if (c >= 3) { rest.push(v); continue; }
     perAuthor.set(v.uid, c + 1);
     out.push(v);
   }
-  // seen videos stay available once fresh ones run out
   return out.concat(rest);
+}
+
+// الجديد الأول دايمًا، واللي اتفرجت عليه بيرجع بس لما الجديد يخلص.
+export function rankForYou(items, sig, now = Date.now()) {
+  const fresh = [];
+  const seen = [];
+  for (const v of items) (sig && sig.seen(v.id) ? seen : fresh).push(v);
+  return orderGroup(fresh, sig, now).concat(orderGroup(seen, sig, now));
 }
 
 export function rankFollowing(items, followingIds) {

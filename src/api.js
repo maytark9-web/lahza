@@ -17,17 +17,43 @@ function pubUser(u) {
   return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0 };
 }
 
+async function bulk(env, keys) {
+  const out = new Map();
+  for (let i = 0; i < keys.length; i += 50) {
+    const chunk = keys.slice(i, i + 50);
+    const m = await kv.many(env, chunk);
+    for (const k of chunk) {
+      const v = m.get(k);
+      if (v !== null && v !== undefined) out.set(k, v);
+    }
+  }
+  return out;
+}
+
+// الفيديو نفسه ثابت بعد النشر. الإعجابات والتعليقات والمشاهدات في مفاتيح منفصلة
+// عشان كتابة حاجة ما تمسحش حاجة تانية (KV مفيهاش معاملات).
 async function videoDocs(env, ids) {
-  const out = [];
+  const docs = [];
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
     const m = await kv.many(env, chunk.map((id) => 'v:' + id));
     for (const id of chunk) {
       const v = m.get('v:' + id);
-      if (v) out.push(v);
+      if (v) docs.push(v);
     }
   }
-  return out;
+  if (!docs.length) return [];
+  const [L, C, V] = await Promise.all([
+    bulk(env, docs.map((d) => 'L:' + d.id)),
+    bulk(env, docs.map((d) => 'C:' + d.id)),
+    bulk(env, docs.map((d) => 'V:' + d.id)),
+  ]);
+  return docs.map((d) => ({
+    ...d,
+    lk: L.get('L:' + d.id) || [],
+    cmc: C.get('C:' + d.id) || 0,
+    st: V.get('V:' + d.id) || { v: 0, wm: 0, cp: 0 },
+  }));
 }
 
 function pubVideo(v, me, follows, likedSet) {
@@ -42,7 +68,8 @@ function pubVideo(v, me, follows, likedSet) {
     d: v.d || 0,
     likes: (v.lk || []).length,
     comments: v.cmc || 0,
-    views: v.v || 0,
+    views: (v.st && v.st.v) || 0,
+    completes: (v.st && v.st.cp) || 0,
     poster: !!v.poster,
     liked: likedSet ? likedSet.has(v.id) : false,
     followed: follows ? follows.has(v.uid) : false,
@@ -139,12 +166,11 @@ export async function handleApi(request, env, url) {
     const { id, on } = await request.json().catch(() => ({}));
     const v = await kv.get(env, 'v:' + id);
     if (!v) return bad('الفيديو مش موجود.', 404);
-    const set = new Set(v.lk || []);
+    const set = new Set((await kv.get(env, 'L:' + id)) || []);
     const mine = new Set((await kv.get(env, 'lk:' + me.id)) || []);
     if (on) { set.add(me.id); mine.add(id); } else { set.delete(me.id); mine.delete(id); }
-    v.lk = [...set];
-    await Promise.all([kv.put(env, 'v:' + id, v), kv.put(env, 'lk:' + me.id, [...mine])]);
-    return json({ likes: v.lk.length, liked: !!on });
+    await Promise.all([kv.put(env, 'L:' + id, [...set]), kv.put(env, 'lk:' + me.id, [...mine])]);
+    return json({ likes: set.size, liked: !!on });
   }
 
   if (path === '/follow' && m === 'POST') {
@@ -177,9 +203,9 @@ export async function handleApi(request, env, url) {
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const c = { id: rid(8), uid: me.id, handle: me.h, name: me.n, text: body, c: now() };
     list.unshift(c);
-    v.cmc = (v.cmc || 0) + 1;
-    await Promise.all([kv.put(env, 'cm:' + id, list.slice(0, 300)), kv.put(env, 'v:' + id, v)]);
-    return json({ comment: c, comments: v.cmc });
+    const count = Number((await kv.get(env, 'C:' + id)) || 0) + 1;
+    await Promise.all([kv.put(env, 'cm:' + id, list.slice(0, 300)), kv.put(env, 'C:' + id, count)]);
+    return json({ comment: c, comments: count });
   }
 
   // batched watch stats: one write per video touched
@@ -192,10 +218,11 @@ export async function handleApi(request, env, url) {
       const v = await kv.get(env, 'v:' + r.id);
       if (!v) continue;
       const ms = Math.max(0, Math.min(600000, Number(r.ms) || 0));
-      v.v = (v.v || 0) + 1;
-      v.wm = (v.wm || 0) + ms;
-      if (r.done) v.cp = (v.cp || 0) + 1;
-      await kv.put(env, 'v:' + r.id, v);
+      const st = (await kv.get(env, 'V:' + r.id)) || { v: 0, wm: 0, cp: 0 };
+      st.v = (st.v || 0) + 1;
+      st.wm = (st.wm || 0) + ms;
+      if (r.done) st.cp = (st.cp || 0) + 1;
+      await kv.put(env, 'V:' + r.id, st);
       touched++;
     }
     return json({ ok: true, touched });
@@ -252,8 +279,7 @@ export async function handleApi(request, env, url) {
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
       cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
-      file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '',
-      lk: [], cmc: 0, v: 0, wm: 0, cp: 0,
+      file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);
     const [vl, uv] = await Promise.all([kv.get(env, VINDEX), kv.get(env, 'uv:' + me.id)]);
@@ -274,6 +300,9 @@ export async function handleApi(request, env, url) {
       kv.put(env, VINDEX, (vl || []).filter((x) => x !== id)),
       kv.put(env, 'uv:' + me.id, (uv || []).filter((x) => x !== id)),
       kv.del(env, 'cm:' + id),
+      kv.del(env, 'L:' + id),
+      kv.del(env, 'C:' + id),
+      kv.del(env, 'V:' + id),
     ]);
     await dropRelease(env, 'v-' + id);
     return json({ ok: true });
@@ -291,7 +320,7 @@ export async function handleApi(request, env, url) {
       likedOf(env, me.id),
       kv.get(env, 'fr:' + u.id),
     ]);
-    const likes = docs.reduce((s, v) => s + (v.lk || []).length, 0);
+    const likes = docs.reduce((s2, v) => s2 + (v.lk || []).length, 0);
     return json({
       user: pubUser(u),
       videos: docs.map((v) => pubVideo(v, me, fg, lk)),

@@ -48,6 +48,22 @@ const ICON = {
   soundOff: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="m16.5 9.5 5 5m0-5-5 5"/></svg>',
 };
 
+const LIKES = () => new Set(load('lz:likes', []));
+const setLikes = (set) => save('lz:likes', [...set]);
+const recentMine = () => load('lz:recent', []).filter((v) => Date.now() - v.c < 6e5);
+function mergeLocal(items) {
+  const L = LIKES();
+  const seen = new Set();
+  const out = [];
+  for (const v of [...recentMine(), ...items]) {
+    if (seen.has(v.id)) continue;
+    seen.add(v.id);
+    const liked = v.liked || L.has(v.id);
+    out.push({ ...v, liked, likes: (v.likes || 0) + (liked && !v.liked ? 1 : 0) });
+  }
+  return out;
+}
+
 const S = {
   me: null,
   tab: 'foryou',
@@ -84,6 +100,10 @@ const S = {
   $('#cFile').addEventListener('change', onPickFile);
   $('#cGo').addEventListener('click', publish);
   $('#q').addEventListener('input', renderDiscover);
+  $('#cCap').addEventListener('input', () => {
+    const tags = [...$('#cCap').value.matchAll(/#([\p{L}\p{N}_]{1,30})/gu)].map((m) => m[1]);
+    $('#cTags').innerHTML = [...new Set(tags)].slice(0, 8).map((t) => `<span class="tagChip" style="padding:4px 10px;font-size:12px">#${t}</span>`).join('');
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); reportActive(); } });
   window.addEventListener('pagehide', () => { flushStats(); reportActive(); });
   syncSound();
@@ -152,7 +172,7 @@ function go(view) {
   $('#vProfile').hidden = view !== 'profile';
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === view));
   if (view === 'discover') loadDiscover();
-  if (view === 'profile' && S.me) openProfile(S.me.h);
+  if (view === 'profile' && S.me) openProfile(S.me.handle);
 }
 
 /* ---------- feed ---------- */
@@ -160,7 +180,7 @@ async function loadFeed() {
   const feed = $('#feed');
   feed.innerHTML = '<div class="skel"></div>';
   const r = await api('/api/candidates?n=150');
-  S.items = r.items || [];
+  S.items = mergeLocal(r.items || []);
   S.following = new Set(r.following || []);
   S.me = r.user || S.me;
   renderFeed();
@@ -208,7 +228,7 @@ function itemEl(v, i) {
   if (v.w && v.h && v.w > v.h) el.classList.add('wide');
   const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
   el.innerHTML = `
-    <img class="poster" src="/poster/${v.id}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async">
+    <img class="poster" src="/poster/${v.id}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async" onerror="this.remove()">
     <div class="shade"></div>
     <div class="rail">
       <button class="act like${v.liked ? ' liked' : ''}" data-act="like" aria-label="إعجاب">
@@ -285,6 +305,9 @@ async function toggleLike(v, el) {
   const b = el.querySelector('.like');
   b.classList.toggle('liked', v.liked);
   b.querySelector('span').textContent = fmt(v.likes);
+  const L = LIKES();
+  v.liked ? L.add(v.id) : L.delete(v.id);
+  setLikes(L);
   try {
     const r = await api('/api/like', { method: 'POST', body: JSON.stringify({ id: v.id, on: v.liked }) });
     v.likes = r.likes;
@@ -452,8 +475,8 @@ async function sendComment() {
     const list = $('#cmList');
     if (list.querySelector('.empty')) list.innerHTML = '';
     list.insertAdjacentHTML('afterbegin', `
-      <div class="cm"><i class="av" style="${avStyle(S.me.h)}">${initial(S.me.n)}</i>
-      <div class="txt"><div class="nm">@${escapeHtml(S.me.h)}</div><div class="bd">${escapeHtml(r.comment.text)}</div></div></div>`);
+      <div class="cm"><i class="av" style="${avStyle(S.me.handle)}">${initial(S.me.n)}</i>
+      <div class="txt"><div class="nm">@${escapeHtml(S.me.handle)}</div><div class="bd">${escapeHtml(r.comment.text)}</div></div></div>`);
     const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
     if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
   } catch (e) { toast(e.message); }
@@ -492,7 +515,7 @@ function renderDiscover() {
 function cellHtml(v) {
   return `<button class="cell" data-id="${v.id}">
     <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async">
-    <span class="cv">▶ ${fmt(v.views)}</span></button>`;
+    <span class="cv"><span dir="ltr">▶ ${fmt(v.views)}</span></span></button>`;
 }
 function bindCells(root) {
   $$('.cell', root).forEach((c) => c.addEventListener('click', () => focusVideo(c.dataset.id)));
@@ -552,9 +575,10 @@ async function openProfile(handle) {
     });
     acts.appendChild(b);
   }
+  const vids = r.isMe ? mergeLocal(r.videos) : r.videos;
   const g = $('#pGrid');
-  g.innerHTML = r.videos.map((v) => cellHtml(v)).join('');
-  $('#pEmpty').hidden = r.videos.length > 0;
+  g.innerHTML = vids.map((v) => cellHtml(v)).join('');
+  $('#pEmpty').hidden = vids.length > 0;
   bindCells(g);
   if (r.isMe) {
     $$('.cell', g).forEach((c) => {
@@ -707,6 +731,14 @@ async function publish() {
     closeComposer();
     toast('الفيديو اتنشر');
     discoverCache = null;
+    try {
+      const made = await api('/api/profile?h=' + encodeURIComponent(S.me.h));
+      if (made && made.videos && made.videos[0]) {
+        const rec = recentMine().filter((v) => v.id !== made.videos[0].id);
+        rec.unshift(made.videos[0]);
+        save('lz:recent', rec.slice(0, 12));
+      }
+    } catch (e) {}
     await loadFeed();
     S.view = 'feed';
     go('profile');

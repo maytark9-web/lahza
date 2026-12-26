@@ -10,6 +10,7 @@ export default {
       if (p.startsWith('/media/')) return await serveMedia(request, env, url);
       if (p.startsWith('/poster/')) return await servePoster(request, env, url);
       if (p.startsWith('/v/')) return await serveSharePage(request, env, url);
+      if (p === '/favicon.ico') return Response.redirect(url.origin + '/icon.svg', 302);
       const res = await env.ASSETS.fetch(request);
       // single-page app: unknown paths fall back to the shell
       if (res.status === 404 && !/\.[a-z0-9]+$/i.test(p)) {
