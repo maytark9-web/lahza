@@ -65,6 +65,45 @@
     <div id="gridDiscover" class="grid"></div>
   </section>
 
+  <section id="vInbox" class="view" hidden>
+    <header class="pageHead"><h1>الرسايل</h1></header>
+    <div class="seg inboxSeg" id="inboxSeg">
+      <button data-tab="notifs" class="on">الإشعارات</button>
+      <button data-tab="dms">الرسايل</button>
+    </div>
+    <div id="notifList" class="list"></div>
+    <div id="dmList" class="list" hidden></div>
+  </section>
+
+  <section id="vThread" class="view threadView" hidden>
+    <header class="threadHead">
+      <button id="thBack" class="roundBtn2" aria-label="رجوع">→</button>
+      <h1 id="thName">—</h1>
+    </header>
+    <div id="thMsgs" class="msgs"></div>
+    <div class="cmBar threadBar">
+      <input id="thInput" placeholder="اكتب رسالة…" maxlength="600">
+      <button id="thSend" class="primary sm">إرسال</button>
+    </div>
+  </section>
+
+  <section id="vSound" class="view" hidden>
+    <header class="threadHead">
+      <button id="sndBack" class="roundBtn2" aria-label="رجوع">→</button>
+      <h1 id="sndTitle">صوت</h1>
+    </header>
+    <div class="sndInfo" id="sndInfo"></div>
+    <div id="sndGrid" class="grid"></div>
+  </section>
+
+  <section id="vDoc" class="view" hidden>
+    <header class="threadHead">
+      <button id="docBack" class="roundBtn2" aria-label="رجوع">→</button>
+      <h1 id="docTitle">—</h1>
+    </header>
+    <div class="docBody" id="docBody"></div>
+  </section>
+
   <section id="vProfile" class="view" hidden>
     <header class="profHead">
       <div class="avatar" id="pAvatar"><span></span></div>
@@ -75,6 +114,11 @@
     </header>
     <div id="pGrid" class="grid"></div>
     <p class="empty" id="pEmpty" hidden>لسه مفيش فيديوهات هنا.</p>
+    <footer class="foot">
+      <button data-doc="terms">شروط الاستخدام</button>
+      <span>·</span>
+      <button data-doc="privacy">سياسة الخصوصية</button>
+    </footer>
   </section>
 
   <nav class="tabbar" id="tabbar">
@@ -90,13 +134,24 @@
       <h2>فيديو جديد</h2>
       <div id="cPick" class="pick">
         <input id="cFile" type="file" accept="video/*" hidden>
-        <button class="primary" id="cChoose">اختار فيديو من الموبايل</button>
+        <button class="primary" id="cRecord">صوّر فيديو دلوقتي</button>
+        <button class="ghostBtn" id="cChoose" style="border-radius:14px;padding:13px;font-weight:800">اختار من المعرض</button>
         <p class="hint" id="cHint">أقصى حجم ٤٠ ميجا · لحد دقيقتين</p>
       </div>
       <div id="cEdit" hidden>
         <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><span id="cDur" class="chip"></span></div>
         <label class="fld"><span>الكلام على الفيديو</span><textarea id="cCap" rows="3" placeholder="اكتب حاجة… واستخدم #هاشتاج"></textarea></label>
         <div id="cTags" class="tags"></div>
+        <div class="tools" id="cTools">
+          <button data-tool="trim">قص</button>
+          <button data-tool="cover">الغلاف</button>
+          <button data-tool="text">نص</button>
+          <button data-tool="speed">سرعة</button>
+          <button data-tool="filter">فلتر</button>
+          <button data-tool="sound">صوت</button>
+        </div>
+        <div id="cPanel" class="panel" hidden></div>
+        <p class="notice" id="cNotice">أغاني الذكاء الاصطناعي مسموحة هنا. اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ أغنية معروفة. <button id="cTerms">اقرا الشروط</button></p>
         <div class="prog" id="cProg" hidden><i></i><span></span></div>
         <button class="primary" id="cGo">انشر</button>
       </div>
@@ -113,6 +168,22 @@
         <input id="cmInput" placeholder="اكتب تعليق…" maxlength="300">
         <button id="cmSend" class="primary sm">إرسال</button>
       </div>
+    </div>
+  </div>
+
+  <div id="recorder" class="recWrap" hidden>
+    <video id="recPrev" playsinline autoplay muted></video>
+    <div class="recTop">
+      <button id="recClose" class="recIcon" aria-label="إغلاق">✕</button>
+      <span id="recTime" class="recTime">٠٠:٠٠</span>
+      <button id="recFlip" class="recIcon" aria-label="تبديل الكاميرا">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><path d="M9 13.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/><path d="M15 6.5 18 4m0 0h-3m3 0v3"/></svg>
+      </button>
+    </div>
+    <div class="recBar">
+      <p class="recHint" id="recHint">دوس الدايرة عشان تبدأ</p>
+      <button id="recBtn" class="recDot" aria-label="تسجيل"><i></i></button>
+      <div class="recGhost"></div>
     </div>
   </div>
 

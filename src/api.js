@@ -74,6 +74,11 @@ function pubVideo(v, me, follows, likedSet) {
     liked: likedSet ? likedSet.has(v.id) : false,
     followed: follows ? follows.has(v.uid) : false,
     mine: me ? v.uid === me.id : false,
+    trim: v.trim || null,
+    speed: v.speed || 1,
+    filter: v.filter || '',
+    overlay: v.overlay || null,
+    sound: v.sound || null,
   };
 }
 
@@ -81,6 +86,29 @@ async function meOf(env, request) {
   const uid = await readSession(env, request);
   if (!uid) return null;
   return await kv.get(env, 'u:' + uid);
+}
+
+// ---------- notifications & dms ----------
+async function pushNotif(env, toUid, n) {
+  if (!toUid || !n || toUid === n.from.uid) return;
+  const list = (await kv.get(env, 'nt:' + toUid)) || [];
+  list.unshift({ id: rid(8), ...n, c: now(), read: false });
+  await kv.put(env, 'nt:' + toUid, list.slice(0, 120));
+}
+
+function mentions(text) {
+  const out = [];
+  const re = /@([a-z0-9_.]{3,20})/g;
+  let m;
+  while ((m = re.exec(String(text || '')))) if (!out.includes(m[1])) out.push(m[1]);
+  return out.slice(0, 5);
+}
+
+async function notifyMentions(env, text, from, vid) {
+  for (const h of mentions(text)) {
+    const uid = await env.KV.get('h:' + h);
+    if (uid) await pushNotif(env, uid, { type: 'mention', from, vid });
+  }
 }
 
 async function followsOf(env, uid) {
@@ -148,8 +176,9 @@ export async function handleApi(request, env, url) {
   if (path === '/candidates' && m === 'GET') {
     const n = Math.min(200, Number(url.searchParams.get('n') || 120));
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, n);
-    const [docs, fg, lk] = await Promise.all([videoDocs(env, ids), followsOf(env, me.id), likedOf(env, me.id)]);
-    const items = docs.map((v) => pubVideo(v, me, fg, lk));
+    const [docs, fg, lk, blk] = await Promise.all([videoDocs(env, ids), followsOf(env, me.id), likedOf(env, me.id), kv.get(env, 'blk:' + me.id)]);
+    const blocked = new Set(blk || []);
+    const items = docs.filter((v) => !blocked.has(v.uid)).map((v) => pubVideo(v, me, fg, lk));
     return json({ items, following: [...fg], me: pubUser(me) });
   }
 
@@ -170,6 +199,9 @@ export async function handleApi(request, env, url) {
     const mine = new Set((await kv.get(env, 'lk:' + me.id)) || []);
     if (on) { set.add(me.id); mine.add(id); } else { set.delete(me.id); mine.delete(id); }
     await Promise.all([kv.put(env, 'L:' + id, [...set]), kv.put(env, 'lk:' + me.id, [...mine])]);
+    if (on && v.uid !== me.id) {
+      await pushNotif(env, v.uid, { type: 'like', from: { uid: me.id, handle: me.h, name: me.n }, vid: id });
+    }
     return json({ likes: set.size, liked: !!on });
   }
 
@@ -185,6 +217,7 @@ export async function handleApi(request, env, url) {
       kv.put(env, 'fg:' + me.id, [...mine]),
       kv.put(env, 'fr:' + uid, [...theirs]),
     ]);
+    if (on) await pushNotif(env, uid, { type: 'follow', from: { uid: me.id, handle: me.h, name: me.n } });
     return json({ following: !!on, followers: theirs.size });
   }
 
@@ -205,6 +238,10 @@ export async function handleApi(request, env, url) {
     list.unshift(c);
     const count = Number((await kv.get(env, 'C:' + id)) || 0) + 1;
     await Promise.all([kv.put(env, 'cm:' + id, list.slice(0, 300)), kv.put(env, 'C:' + id, count)]);
+    if (v.uid !== me.id) {
+      await pushNotif(env, v.uid, { type: 'comment', from: { uid: me.id, handle: me.h, name: me.n }, vid: id, text: body.slice(0, 80) });
+    }
+    await notifyMentions(env, body, { uid: me.id, handle: me.h, name: me.n }, id);
     return json({ comment: c, comments: count });
   }
 
@@ -276,16 +313,35 @@ export async function handleApi(request, env, url) {
     if (!p.file) return bad('الفيديو ما اترفعش كامل.');
     const b = await request.json().catch(() => ({}));
     const cap = clean(b.caption, 300);
+    const trim = Array.isArray(b.trim) && b.trim.length === 2
+      ? [Math.max(0, Number(b.trim[0]) || 0), Math.min(p.d || 999, Number(b.trim[1]) || (p.d || 0))]
+      : null;
+    const speed = [0.5, 1, 1.5, 2].includes(Number(b.speed)) ? Number(b.speed) : 1;
+    const filter = clean(b.filter, 20);
+    const overlay = b.overlay && b.overlay.text
+      ? { text: clean(b.overlay.text, 90), pos: ['top', 'mid', 'bottom'].includes(b.overlay.pos) ? b.overlay.pos : 'bottom', color: clean(b.overlay.color, 12) || '#ffffff' }
+      : null;
+    let sound = null;
+    if (b.soundId) {
+      const snd = await kv.get(env, 'snd:' + b.soundId);
+      if (snd) sound = { id: snd.id, title: snd.title, url: snd.url };
+    }
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
       cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
+      trim, speed, filter, overlay, sound,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);
+    if (sound) {
+      const snd2 = await kv.get(env, 'snd:' + sound.id);
+      if (snd2) { snd2.uses = (snd2.uses || 0) + 1; await kv.put(env, 'snd:' + sound.id, snd2); }
+    }
     const [vl, uv] = await Promise.all([kv.get(env, VINDEX), kv.get(env, 'uv:' + me.id)]);
     const nvl = [id, ...((vl || []).filter((x) => x !== id))].slice(0, 1500);
     const nuv = [id, ...((uv || []).filter((x) => x !== id))].slice(0, 500);
     await Promise.all([kv.put(env, VINDEX, nvl), kv.put(env, 'uv:' + me.id, nuv), kv.del(env, 'pend:' + id)]);
+    await notifyMentions(env, cap, { uid: me.id, handle: me.h, name: me.n }, id);
     return json({ video: pubVideo(v, me, new Set(), new Set()) });
   }
 
@@ -308,7 +364,155 @@ export async function handleApi(request, env, url) {
     return json({ ok: true });
   }
 
+  // ---------- block ----------
+  if (path === '/block' && m === 'POST') {
+    const { uid, on } = await request.json().catch(() => ({}));
+    if (uid === me.id) return bad('مش ممكن تحظر نفسك.');
+    const list = new Set((await kv.get(env, 'blk:' + me.id)) || []);
+    if (on) list.add(uid); else list.delete(uid);
+    await kv.put(env, 'blk:' + me.id, [...list]);
+    return json({ blocked: !!on, count: list.size });
+  }
+  if (path === '/blocked' && m === 'GET') {
+    const ids = (await kv.get(env, 'blk:' + me.id)) || [];
+    const out = [];
+    for (const uid of ids) { const u = await kv.get(env, 'u:' + uid); if (u) out.push(pubUser(u)); }
+    return json({ items: out });
+  }
+
+  // ---------- delete account ----------
+  if (path === '/account' && m === 'DELETE') {
+    const uv = (await kv.get(env, 'uv:' + me.id)) || [];
+    for (const id of uv) {
+      const v = await kv.get(env, 'v:' + id);
+      if (v && v.uid === me.id) {
+        await kv.del(env, 'v:' + id);
+        await Promise.all([kv.del(env, 'cm:' + id), kv.del(env, 'L:' + id), kv.del(env, 'C:' + id), kv.del(env, 'V:' + id)]);
+        await dropRelease(env, 'v-' + id);
+      }
+    }
+    const vl = (await kv.get(env, VINDEX)) || [];
+    await kv.put(env, VINDEX, vl.filter((x) => !uv.includes(x)));
+    await Promise.all([
+      kv.del(env, 'u:' + me.id), kv.del(env, 'uv:' + me.id), kv.del(env, 'lk:' + me.id),
+      kv.del(env, 'fg:' + me.id), kv.del(env, 'fr:' + me.id), kv.del(env, 'nt:' + me.id),
+      kv.del(env, 'dmi:' + me.id), kv.del(env, 'blk:' + me.id),
+    ]);
+    await env.KV.delete('h:' + me.h);
+    return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+  }
+
+  // ---------- sounds ----------
+  if (path === '/sound/init' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const size = Number(b.size) || 0;
+    if (!size) return bad('الملف فاضي.');
+    if (size > 8 * 1024 * 1024) return bad('أقصى حجم للصوت ٨ ميجا.');
+    const id = rid(10);
+    await kv.put(env, 'pendSnd:' + id, { id, uid: me.id, title: clean(b.title, 60) || 'صوت', dur: Number(b.dur) || 0 });
+    return json({ id });
+  }
+  if (parts[0] === 'sound' && parts[2] === 'file' && m === 'PUT') {
+    const id = parts[1];
+    const pend = await kv.get(env, 'pendSnd:' + id);
+    if (!pend || pend.uid !== me.id) return bad('الجلسة انتهت.', 403);
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 8 * 1024 * 1024) return bad('حجم الصوت مش مناسب.', 413);
+    const ctype = request.headers.get('content-type') || 'audio/mpeg';
+    if (!ctype.startsWith('audio/')) return bad('الملف لازم يكون صوت.');
+    const ext = ctype.includes('mp4') || ctype.includes('m4a') || ctype.includes('aac') ? 'm4a' : ctype.includes('wav') ? 'wav' : 'mp3';
+    const surl = await putAsset(env, 's-' + id, id + '.' + ext, bytes, ctype);
+    const snd = { id, title: pend.title, url: surl, ctype, dur: pend.dur, uid: me.id, handle: me.h, name: me.n, c: now(), uses: 0 };
+    await kv.put(env, 'snd:' + id, snd);
+    const list = (await kv.get(env, 'snds')) || [];
+    await kv.put(env, 'snds', [id, ...list.filter((x) => x !== id)].slice(0, 300));
+    await kv.del(env, 'pendSnd:' + id);
+    return json({ sound: { id: snd.id, title: snd.title, url: surl, uses: 0, handle: snd.handle } });
+  }
+  if (path === '/sounds' && m === 'GET') {
+    const ids = (await kv.get(env, 'snds')) || [];
+    const out = [];
+    for (let i = 0; i < Math.min(ids.length, 60); i += 40) {
+      const chunk = ids.slice(i, i + 40);
+      const mm = await kv.many(env, chunk.map((x) => 'snd:' + x));
+      for (const x of chunk) { const v = mm.get('snd:' + x); if (v) out.push({ id: v.id, title: v.title, uses: v.uses || 0, handle: v.handle, dur: v.dur }); }
+    }
+    return json({ items: out });
+  }
+  if (path === '/sound' && m === 'GET') {
+    const sid = url.searchParams.get('id');
+    const snd = await kv.get(env, 'snd:' + sid);
+    if (!snd) return bad('الصوت مش موجود.', 404);
+    const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);
+    const docs = await videoDocs(env, ids);
+    const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
+    const items = docs.filter((v) => v.sound && v.sound.id === sid).map((v) => pubVideo(v, me, fg, lk));
+    return json({ sound: { id: snd.id, title: snd.title, url: snd.url, uses: snd.uses || 0, handle: snd.handle, name: snd.name }, items });
+  }
+
+  // ---------- notifications ----------
+  if (path === '/notifs' && m === 'GET') {
+    const list = (await kv.get(env, 'nt:' + me.id)) || [];
+    return json({ items: list.slice(0, 60), unread: list.filter((x) => !x.read).length });
+  }
+  if (path === '/notifs/read' && m === 'POST') {
+    const list = (await kv.get(env, 'nt:' + me.id)) || [];
+    if (list.some((x) => !x.read)) await kv.put(env, 'nt:' + me.id, list.map((x) => ({ ...x, read: true })));
+    return json({ ok: true });
+  }
+
+  // ---------- direct messages ----------
+  if (path === '/dm/threads' && m === 'GET') {
+    const list = (await kv.get(env, 'dmi:' + me.id)) || [];
+    const unread = list.reduce((s2, t) => s2 + (t.unread || 0), 0);
+    return json({ items: list, unread });
+  }
+  if (parts[0] === 'dm' && parts.length === 2 && m === 'GET') {
+    const other = parts[1];
+    const key = 'dm:' + [me.id, other].sort().join(':');
+    const msgs = (await kv.get(env, key)) || [];
+    const idx = (await kv.get(env, 'dmi:' + me.id)) || [];
+    const t = idx.find((x) => x.uid === other);
+    if (t && t.unread) { t.unread = 0; await kv.put(env, 'dmi:' + me.id, idx); }
+    const u = await kv.get(env, 'u:' + other);
+    return json({ items: msgs.slice(-200), user: pubUser(u) });
+  }
+  if (parts[0] === 'dm' && parts.length === 2 && m === 'POST') {
+    const other = parts[1];
+    if (other === me.id) return bad('مش ممكن تبعت لنفسك.');
+    const u = await kv.get(env, 'u:' + other);
+    if (!u) return bad('المستخدم مش موجود.', 404);
+    const blk = (await kv.get(env, 'blk:' + other)) || [];
+    if (blk.includes(me.id)) return bad('مش ممكن تبعت رسالة للشخص ده.', 403);
+    const b = await request.json().catch(() => ({}));
+    const text = clean(b.text, 600);
+    if (!text) return bad('اكتب رسالة.');
+    const key = 'dm:' + [me.id, other].sort().join(':');
+    const msgs = (await kv.get(env, key)) || [];
+    const msg = { id: rid(8), from: me.id, text, c: now() };
+    msgs.push(msg);
+    await kv.put(env, key, msgs.slice(-400));
+    const bump = async (owner, peerUid, peer, inc) => {
+      const idx = (await kv.get(env, 'dmi:' + owner)) || [];
+      const cur = idx.find((x) => x.uid === peerUid);
+      if (cur) { cur.last = text.slice(0, 60); cur.ts = msg.c; cur.unread = inc ? (cur.unread || 0) + 1 : 0; }
+      else idx.unshift({ uid: peerUid, handle: peer.handle, name: peer.name, last: text.slice(0, 60), ts: msg.c, unread: inc ? 1 : 0 });
+      idx.sort((a, b2) => b2.ts - a.ts);
+      await kv.put(env, 'dmi:' + owner, idx.slice(0, 100));
+    };
+    await bump(me.id, other, { handle: u.h, name: u.n }, false);
+    await bump(other, me.id, { handle: me.h, name: me.n }, true);
+    return json({ message: msg });
+  }
+
   // ---------- profile / discover ----------
+  if (path === '/user' && m === 'GET') {
+    const uid = url.searchParams.get('uid');
+    const u = await kv.get(env, 'u:' + uid);
+    if (!u) return bad('المستخدم مش موجود.', 404);
+    return json({ user: pubUser(u) });
+  }
+
   if (path === '/profile' && m === 'GET') {
     const handle = String(url.searchParams.get('h') || '').toLowerCase();
     const u = handle === me.h ? me : await userByHandle(env, handle);

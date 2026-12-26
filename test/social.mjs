@@ -1,0 +1,87 @@
+import puppeteer from 'puppeteer-core';
+const B='https://lahza-20n.pages.dev';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',
+  args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--mute-audio']});
+const UA='Mozilla/5.0 (Linux; Android 13) Chrome/131 Mobile Safari/537.36';
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+let fails=0; const check=(n,ok,x='')=>{console.log(`${ok?'PASS':'FAIL'}  ${n}${x?'  — '+x:''}`); if(!ok) fails++;};
+
+async function device(handle,name){
+  const ctx = await b.createBrowserContext();
+  const p=await ctx.newPage();
+  await p.setUserAgent(UA);
+  await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+  p.on('response', r=>{ if(r.status()>=400) console.log('HTTP', r.status(), r.url()); });
+  await p.goto(B,{waitUntil:'networkidle2'});
+  await p.click('#authSeg button[data-mode="up"]');
+  await p.type('#aHandle',handle);
+  await p.type('#aName',name);
+  await p.type('#aPass','test1234');
+  await p.click('#aGo');
+  await sleep(2000);
+  return p;
+}
+const AH='ahmed'+Math.floor(Math.random()*900+100);
+const A=await device(AH,'أحمد');
+await A.click('#tabbar .plus');
+await A.click('#cRecord');
+await A.waitForSelector('#recorder:not([hidden])');
+await sleep(1200);
+await A.click('#recBtn'); await sleep(2500); await A.click('#recBtn');
+await A.waitForSelector('#cEdit:not([hidden])',{timeout:20000});
+await A.type('#cCap','فيديو أحمد #تجربة');
+await A.click('#cGo');
+await A.waitForFunction(()=>document.querySelector('#composer').hidden===true,{timeout:60000});
+await sleep(1500);
+check('أحمد نشر فيديو من الكاميرا',true);
+
+const Bp=await device('sara'+Math.floor(Math.random()*900+100),'سارة');
+await sleep(2500);
+const seen=await Bp.$$eval('#feed .item',els=>els.length);
+check('جهاز تاني شايف فيديوهات غيره', seen>0, `${seen} فيديو`);
+const found = await Bp.evaluate((h)=>{
+  const items=[...document.querySelectorAll('#feed .item')];
+  const i=items.findIndex(e=>e.querySelector('.who') && e.querySelector('.who').textContent.includes(h));
+  if(i<0) return false;
+  items[i].scrollIntoView({block:'start'});
+  return true;
+}, AH);
+check('فيديو أحمد موجود في فيد سارة', found);
+await sleep(1800);
+const clickOnMid = async (sel) => Bp.evaluate((s2)=>{const items=[...document.querySelectorAll('#feed .item')];
+  const mid=innerHeight/2;
+  const el=items.find(i=>{const r=i.getBoundingClientRect();return r.top<=mid&&r.bottom>=mid;}) || items[0];
+  const t=el.querySelector(s2); if(t) t.click();}, sel);
+await clickOnMid('.like'); await sleep(900);
+await clickOnMid('[data-act="cmt"]');
+await Bp.waitForSelector('#comments:not([hidden])');
+await Bp.type('#cmInput','تحفة والله');
+await Bp.click('#cmSend'); await sleep(900);
+await Bp.evaluate(()=>{document.querySelector('#comments').hidden=true});
+await clickOnMid('.followChip'); await sleep(900);
+await clickOnMid('.who');
+await sleep(1800);
+await Bp.evaluate(()=>{const x=[...document.querySelectorAll('#pActions button')].find(b2=>b2.textContent.includes('رسالة')); if(x) x.click();}); await sleep(1400);
+await Bp.type('#thInput','ازيك يا أحمد');
+await Bp.click('#thSend'); await sleep(1500);
+const bubbles=await Bp.$$eval('#thMsgs .bub',els=>els.length);
+check('الرسالة اتبعتت من سارة', bubbles>0, `${bubbles} رسالة`);
+await Bp.screenshot({path:'/downloads/lz-21-dm.png'});
+
+await A.evaluate(()=>document.querySelector('#tabbar button[data-go="inbox"]').click());
+await sleep(2500);
+const notifs=await A.$$eval('#notifList .row',els=>els.map(e=>e.querySelector('.t1').textContent));
+check('أحمد وصله إشعارات', notifs.length>=3, notifs.join(' | ').slice(0,140));
+await A.screenshot({path:'/downloads/lz-20-notifs.png'});
+await A.evaluate(()=>document.querySelector('#inboxSeg button[data-tab="dms"]').click()); await sleep(1500);
+const threads=await A.$$eval('#dmList .row',els=>els.length);
+check('أحمد شايف المحادثة', threads>0, `${threads} محادثة`);
+await A.evaluate(()=>document.querySelector('#dmList .row').click()); await sleep(1500);
+await A.type('#thInput','أهلاً يا سارة');
+await A.click('#thSend'); await sleep(1500);
+const abub=await A.$$eval('#thMsgs .bub',els=>els.length);
+check('أحمد رد', abub>=2, `${abub} رسالة`);
+await A.screenshot({path:'/downloads/lz-22-thread.png'});
+console.log(fails?`\n${fails} فشل`:'\nكله نجح');
+await b.close();
+process.exit(fails?1:0);
