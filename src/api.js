@@ -679,6 +679,43 @@ export async function handleApi(request, env, url, ctx) {
     return json({ tags: top, total: docs.length });
   }
 
+  if (path === '/search' && m === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    if (!q) return json({ people: [], videos: [], sounds: [] });
+    const people = [];
+    const seenH = new Set();
+    let cursor;
+    for (let page = 0; page < 3; page++) {
+      const listed = await env.KV.list({ prefix: 'h:', cursor, limit: 1000 });
+      for (const k of listed.keys) {
+        const handle = k.name.slice(2);
+        if (seenH.has(handle) || !handle.includes(q)) continue;
+        seenH.add(handle);
+        const u = await userByHandle(env, handle);
+        if (u) people.push(pubUser(u));
+        if (people.length >= 12) break;
+      }
+      if (listed.list_complete || people.length >= 12) break;
+      cursor = listed.cursor;
+    }
+    const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);
+    const docs = await videoDocs(env, ids);
+    const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
+    const blocked = new Set((await kv.get(env, 'blk:' + me.id)) || []);
+    const videos = docs
+      .filter((v) => !v.hidden && !blocked.has(v.uid) && ((v.cap || '').toLowerCase().includes(q) || (v.tags || []).some((x) => x.includes(q)) || (v.handle || '').includes(q)))
+      .slice(0, 30)
+      .map((v) => pubVideo(v, me, fg, lk));
+    const sids = (await kv.get(env, 'snds')) || [];
+    const sounds = [];
+    for (const sid of sids.slice(0, 120)) {
+      const snd = await kv.get(env, 'snd:' + sid);
+      if (snd && (snd.title || '').toLowerCase().includes(q)) sounds.push({ id: snd.id, title: snd.title, uses: snd.uses || 0, handle: snd.handle });
+      if (sounds.length >= 12) break;
+    }
+    return json({ people, videos, sounds });
+  }
+
   if (path === '/tag' && m === 'GET') {
     const tag = String(url.searchParams.get('t') || '').toLowerCase();
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);

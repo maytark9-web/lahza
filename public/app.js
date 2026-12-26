@@ -143,7 +143,7 @@ const S = {
     const d = e.target.closest('[data-doc]');
     if (d) openDoc(d.dataset.doc);
   });
-  $('#q').addEventListener('input', renderDiscover);
+  $('#q').addEventListener('input', onSearchInput);
   $('#inboxSeg').addEventListener('click', onInboxTab);
   $('#thBack').addEventListener('click', () => go('inbox'));
   $('#thSend').addEventListener('click', sendDm);
@@ -801,6 +801,49 @@ async function loadDiscover() {
   }
   renderDiscover();
 }
+let searchT;
+function onSearchInput() {
+  const q = $('#q').value.trim();
+  clearTimeout(searchT);
+  if (!q) {
+    $('#searchOut').hidden = true;
+    $('#gridDiscover').hidden = false;
+    $('#tagList').hidden = false;
+    renderDiscover();
+    return;
+  }
+  searchT = setTimeout(() => runSearch(q), 320);
+}
+
+async function runSearch(q) {
+  try {
+    const r = await api('/api/search?q=' + encodeURIComponent(q));
+    $('#searchOut').hidden = false;
+    $('#gridDiscover').hidden = true;
+    $('#tagList').hidden = true;
+    const ppl = r.people || [];
+    $('#srPeople').innerHTML = ppl.length
+      ? ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
+          <i class="av" style="${avStyle(u.handle)}">${initial(u.name || u.handle)}</i>
+          <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join('')
+      : '';
+    $$('#srPeople .row').forEach((b2) => b2.addEventListener('click', () => openProfile(b2.dataset.h)));
+    const snds = r.sounds || [];
+    $('#srSounds').innerHTML = snds.length
+      ? snds.map((s2) => `<button class="row" data-snd="${s2.id}">
+          <i class="av" style="${avStyle(s2.title)}">♪</i>
+          <div class="body"><div class="t1">${escapeHtml(s2.title)}</div><div class="t2">${s2.uses || 0} ${t('sound.videosUsing')}</div></div></button>`).join('')
+      : '';
+    $$('#srSounds .row').forEach((b2) => b2.addEventListener('click', () => openSound(b2.dataset.snd)));
+    const vids = r.videos || [];
+    $('#srVideos').innerHTML = vids.map((v) => cellHtml(v)).join('');
+    bindCells($('#srVideos'));
+    if (!ppl.length && !snds.length && !vids.length) {
+      $('#srVideos').innerHTML = `<p class="empty" style="grid-column:1/-1">${t('discover.none')}</p>`;
+    }
+  } catch (e) { /* keep quiet */ }
+}
+
 function renderDiscover() {
   if (!discoverCache) return;
   const q = $('#q').value.trim().toLowerCase();
