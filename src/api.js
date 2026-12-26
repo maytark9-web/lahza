@@ -79,6 +79,7 @@ function pubVideo(v, me, follows, likedSet) {
     filter: v.filter || '',
     overlay: v.overlay || null,
     sound: v.sound || null,
+    duet: v.duet ? { id: v.duet.id, handle: v.duet.handle, name: v.duet.name, kind: v.duet.kind } : null,
   };
 }
 
@@ -373,6 +374,11 @@ export async function handleApi(request, env, url, ctx) {
     const overlay = b.overlay && b.overlay.text
       ? { text: clean(b.overlay.text, 90), pos: ['top', 'mid', 'bottom'].includes(b.overlay.pos) ? b.overlay.pos : 'bottom', color: clean(b.overlay.color, 12) || '#ffffff' }
       : null;
+    let duet = null;
+    if (b.duetOf) {
+      const src = await kv.get(env, 'v:' + b.duetOf);
+      if (src) duet = { id: src.id, uid: src.uid, handle: src.handle, name: src.name, file: src.file, kind: b.duetKind === 'stitch' ? 'stitch' : 'duet', trim: src.trim || null };
+    }
     let sound = null;
     if (b.soundId) {
       const snd = await kv.get(env, 'snd:' + b.soundId);
@@ -381,7 +387,7 @@ export async function handleApi(request, env, url, ctx) {
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
       cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
-      trim, speed, filter, overlay, sound,
+      trim, speed, filter, overlay, sound, duet,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);

@@ -290,9 +290,11 @@ function itemEl(v, i) {
   el.dataset.id = v.id;
   el.dataset.i = i;
   if (v.w && v.h && v.w > v.h) el.classList.add('wide');
+  if (v.duet) el.classList.add('duetItem');
   const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
   el.innerHTML = `
     <div class="poster" style="background-image:url('/poster/${v.id}')"></div>
+    ${v.duet ? `<div class="duetTop"><video playsinline muted loop preload="auto" src="/media/${v.duet.id}"></video><span class="duetBy">${v.duet.kind === 'stitch' ? t('duet.stitchTag') : t('duet.tag')} @${escapeHtml(v.duet.handle || '')}</span></div>` : ''}
     <div class="shade"></div>
     <div class="rail">
       <button class="act like${v.liked ? ' liked' : ''}" data-act="like" aria-label="إعجاب">
@@ -342,7 +344,7 @@ function onItemClick(e, v, el) {
     if (a === 'like') return toggleLike(v, el);
     if (a === 'cmt') return openComments(v);
     if (a === 'share') return share(v);
-    if (a === 'more') return reportVideo(v);
+    if (a === 'more') return moreMenu(v);
     if (a === 'prof') return openProfile(v.handle);
     return;
   }
@@ -472,10 +474,28 @@ function activate(el) {
       if (bar) bar.style.width = Math.min(100, Math.max(0, p) * 100) + '%';
       el.dataset.max = String(Math.max(Number(el.dataset.max || 0), v.currentTime || 0));
       syncAudio(el, v);
+      const tv = el.querySelector('.duetTop video');
+      if (tv && !tv.paused) {
+        if (item && item.duet && item.duet.kind === 'stitch') {
+          const dd = tv.duration || 0;
+          if (dd > 5 && tv.currentTime < dd - 5) tv.currentTime = dd - 5;
+        } else if (Math.abs(tv.currentTime - v.currentTime) > 0.35) {
+          tv.currentTime = v.currentTime % (tv.duration || 1e9);
+        }
+      }
     });
   }
   const item0 = (S.items || []).find((x) => x.id === el.dataset.id);
   v.muted = S.muted || !!(item0 && item0.sound);
+  const topV = el.querySelector('.duetTop video');
+  if (topV) {
+    topV.muted = S.muted;
+    topV.play().catch(() => {});
+    if (item0 && item0.duet && item0.duet.kind === 'stitch') {
+      const dd = topV.duration || 0;
+      if (dd > 5) topV.currentTime = dd - 5;
+    }
+  }
   if (item0 && item0.speed && item0.speed !== 1) v.playbackRate = item0.speed;
   if (item0 && item0.filter) v.style.filter = filterCss(item0.filter);
   if (item0 && item0.sound) startSound(el, item0.sound);
@@ -593,6 +613,33 @@ async function sendComment() {
     const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
     if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
   } catch (e) { toast(e.message); }
+}
+
+/* ---------- more menu ---------- */
+function moreMenu(v) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sheetWrap';
+  wrap.innerHTML = `<div class="sheet">
+    <div class="sheetGrip"></div>
+    <button class="row" data-x="duet"><span class="t1">${t('duet.make')}</span></button>
+    <button class="row" data-x="stitch"><span class="t1">${t('duet.stitch')}</span></button>
+    <button class="row" data-x="report"><span class="t1" style="color:#FF7B8F">${t('duet.report')}</span></button>
+    <button class="ghostX">${t('composer.cancel')}</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', (e) => {
+    const b2 = e.target.closest('[data-x]');
+    if (e.target === wrap || e.target.classList.contains('ghostX')) { wrap.remove(); return; }
+    if (!b2) return;
+    wrap.remove();
+    if (b2.dataset.x === 'report') reportVideo(v);
+    else startDuet(v, b2.dataset.x);
+  });
+}
+
+function startDuet(v, kind) {
+  S.duet = { id: v.id, handle: v.handle, kind };
+  openRecorder();
 }
 
 /* ---------- report ---------- */
@@ -1019,6 +1066,7 @@ function openComposer() {
   $('#cHint').textContent = t('composer.hint');
   S.pending = null;
   S.edit = { trim: null, speed: 1, filter: '', overlay: null, sound: null };
+  S.duet = null;
   $('#cPanel').hidden = true;
 }
 function closeComposer() {
@@ -1319,6 +1367,8 @@ async function publish() {
         filter: S.edit.filter,
         overlay: S.edit.overlay && S.edit.overlay.text ? S.edit.overlay : null,
         soundId: S.edit.sound ? S.edit.sound.id : null,
+        duetOf: S.duet ? S.duet.id : null,
+        duetKind: S.duet ? S.duet.kind : null,
       }),
     });
     review = pubRes.review || 'ok';
@@ -1367,6 +1417,12 @@ async function openRecorder() {
   $('#recorder').hidden = false;
   $('#recHint').textContent = t('rec.hint');
   $('#recTime').textContent = '٠٠:٠٠';
+  let banner = $('#recDuet');
+  if (S.duet) {
+    if (!banner) { banner = document.createElement('div'); banner.id = 'recDuet'; banner.className = 'recDuet'; $('#recorder').appendChild(banner); }
+    banner.textContent = (S.duet.kind === 'stitch' ? t('duet.stitchWith') : t('duet.with')) + ' @' + S.duet.handle;
+    banner.hidden = false;
+  } else if (banner) banner.hidden = true;
   await startCam();
 }
 

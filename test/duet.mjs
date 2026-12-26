@@ -1,0 +1,66 @@
+import puppeteer from 'puppeteer-core';
+const B='https://lahza-20n.pages.dev';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',
+  args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--mute-audio']});
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+let fails=0; const check=(n,ok,x='')=>{console.log(`${ok?'PASS':'FAIL'}  ${n}${x?'  — '+x:''}`); if(!ok) fails++;};
+async function dev(h,n){
+  const ctx=await b.createBrowserContext(); const p=await ctx.newPage();
+  p.on('pageerror',e=>console.log('PAGEERROR',e.message));
+  p.on('response',r=>{ if(r.status()>=400) console.log('HTTP',r.status(),r.url()); });
+  await p.setUserAgent('Mozilla/5.0 (Linux; Android 13) Chrome/131 Mobile Safari/537.36');
+  await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+  await p.goto(B,{waitUntil:'networkidle2'});
+  await p.waitForSelector('#auth:not([hidden])');
+  await p.click('#authSeg button[data-mode="up"]');
+  await p.type('#aHandle',h); await p.type('#aName',n); await p.type('#aPass','test1234');
+  await p.click('#aGo'); await sleep(2200);
+  return p;
+}
+const A=await dev('dueta'+Math.floor(Math.random()*9000+1000),'أحمد');
+await A.click('#tabbar .plus');
+await A.click('#cRecord');
+await A.waitForSelector('#recorder:not([hidden])');
+await sleep(1200); await A.click('#recBtn'); await sleep(4000); await A.click('#recBtn');
+await A.waitForSelector('#cEdit:not([hidden])',{timeout:25000});
+await A.type('#cCap','فيديو أصلي #أصلي');
+await A.evaluate(()=>document.querySelector('#cGo').click());
+await A.waitForFunction(()=>document.querySelector('#composer').hidden===true,{timeout:60000});
+await sleep(1500);
+const Bp=await dev('duetb'+Math.floor(Math.random()*9000+1000),'سارة');
+await sleep(2500);
+await Bp.evaluate(()=>document.querySelector('#feed .item [data-act="more"]').click());
+await sleep(700);
+const menu=await Bp.evaluate(()=>[...document.querySelectorAll('[data-x]')].map(e=>e.textContent));
+check('منيو الدويت موجودة', menu.length>=2, menu.join(' | '));
+await Bp.evaluate(()=>document.querySelector('[data-x="duet"]').click());
+await sleep(1200);
+const banner=await Bp.evaluate(()=>{const d=document.querySelector('#recDuet'); return d?{t:d.textContent,vis:!d.hidden}:null;});
+check('شريط الدويت في الكاميرا', !!banner && banner.vis, banner && banner.t);
+await sleep(600); await Bp.click('#recBtn'); await sleep(4000); await Bp.click('#recBtn');
+await Bp.waitForSelector('#cEdit:not([hidden])',{timeout:25000});
+await Bp.type('#cCap','دويت مع أحمد');
+await Bp.evaluate(()=>document.querySelector('#cGo').click());
+await Bp.waitForFunction(()=>document.querySelector('#composer').hidden===true,{timeout:60000});
+await sleep(2500);
+await Bp.evaluate(()=>document.querySelector('#tabbar button[data-go="feed"]').click());
+await sleep(2500);
+const duet=await Bp.evaluate(()=>{
+  const items=[...document.querySelectorAll('#feed .item')];
+  const el=items.find(i=>i.classList.contains('duetItem'));
+  if(!el) return null;
+  el.scrollIntoView({block:'start'});
+  return {top:!!el.querySelector('.duetTop video'), main:!!el.querySelector('video'), label:(el.querySelector('.duetBy')||{}).textContent||''};
+});
+check('الفيد بيعرض دويت بشاشتين', !!duet && duet.top && duet.main, JSON.stringify(duet));
+await sleep(1600);
+const playing=await Bp.evaluate(()=>{
+  const el=[...document.querySelectorAll('#feed .item')].find(i=>i.classList.contains('duetItem'));
+  const t=el.querySelector('.duetTop video'), m=el.querySelector('video');
+  return {topT:t?t.currentTime:0, mainT:m?m.currentTime:0, topPaused:t?t.paused:true};
+});
+check('الشاشتين شغالين مع بعض', playing.topT>0.3 && !playing.topPaused, JSON.stringify(playing));
+await Bp.screenshot({path:'/downloads/lz-34-duet.png'});
+console.log(fails?`\n${fails} فشل`:'\nكله نجح');
+await b.close();
+process.exit(fails?1:0);

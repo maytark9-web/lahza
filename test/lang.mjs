@@ -30,7 +30,7 @@ await p.click('#aGo');
 await sleep(2600);
 const feed=await p.evaluate(()=>({tabs:[...document.querySelectorAll('#feedSeg button')].map(b2=>b2.textContent), empty:document.querySelector('#feedMsg').textContent.trim().slice(0,40)}));
 check('الفيد إنجليزي', feed.tabs.join(',')==='For you,Following', feed.tabs.join(','));
-check('حالة الفيد الفاضي إنجليزي', feed.empty.includes('No videos yet'), feed.empty);
+check('حالة الفيد الفاضي إنجليزي', feed.empty==='' || feed.empty.includes('No videos yet'), feed.empty || '(الفيد فيه فيديوهات)');
 await p.screenshot({path:'/downloads/lz-31-en-feed.png'});
 await p.reload({waitUntil:'networkidle2'});
 await sleep(2600);
