@@ -1,0 +1,73 @@
+// لحظة — ترتيب «لك»: بيرتب على حسب اللي اتفرجت عليه وكمّلته، مش بس الأحدث.
+
+const HALF_LIFE_H = 72;
+
+export function buildSignals(history, followingIds) {
+  const tagW = new Map();
+  const authorW = new Map();
+  const seen = new Set();
+  for (const h of history) {
+    if (!h || !h.id) continue;
+    seen.add(h.id);
+    const pct = Math.max(0, Math.min(1, h.pct || 0));
+    const w = pct * (h.done ? 1.3 : 1);
+    if (w <= 0.05) continue;
+    for (const t of h.tags || []) tagW.set(t, (tagW.get(t) || 0) + w);
+    authorW.set(h.uid, (authorW.get(h.uid) || 0) + w);
+  }
+  const maxTag = Math.max(1, ...tagW.values());
+  const maxAuth = Math.max(1, ...authorW.values());
+  const following = new Set(followingIds || []);
+  return {
+    seen: (id) => seen.has(id),
+    tag: (t) => (tagW.get(t) || 0) / maxTag,
+    author: (u) => (authorW.get(u) || 0) / maxAuth,
+    following: (u) => following.has(u),
+    known: history.length,
+  };
+}
+
+export function score(v, sig, now) {
+  const ageH = Math.max(0, (now - v.c) / 3.6e6);
+  const recency = Math.exp(-ageH / HALF_LIFE_H);
+  const views = Math.max(1, v.views || 0);
+  const likeRate = Math.min(1, (v.likes || 0) / views);
+  const compRate = Math.min(1, (v.views ? (v.completes || 0) / views : 0));
+  const cmRate = Math.min(1, (v.comments || 0) / views);
+  const quality = likeRate * 2.4 + compRate * 2.0 + cmRate * 3.0;
+  let s = recency * 1.6 + quality;
+  if (sig) {
+    const tagAff = (v.tags || []).reduce((m, t) => Math.max(m, sig.tag(t)), 0);
+    s += tagAff * 2.6;
+    s += sig.author(v.uid) * 1.8;
+    if (sig.following(v.uid)) s += 0.9;
+    if (sig.seen(v.id)) s -= 5.5;
+  }
+  if (v.mine) s += 0.15;
+  return s;
+}
+
+export function rankForYou(items, sig, now = Date.now()) {
+  const scored = items.map((v) => ({ v, s: score(v, sig, now) }));
+  scored.sort((a, b) => b.s - a.s);
+
+  const out = [];
+  const perAuthor = new Map();
+  const rest = [];
+  for (const { v } of scored) {
+    const c = perAuthor.get(v.uid) || 0;
+    if (c >= 3 && out.length < items.length) {
+      rest.push(v);
+      continue;
+    }
+    perAuthor.set(v.uid, c + 1);
+    out.push(v);
+  }
+  // seen videos stay available once fresh ones run out
+  return out.concat(rest);
+}
+
+export function rankFollowing(items, followingIds) {
+  const f = new Set(followingIds || []);
+  return items.filter((v) => f.has(v.uid)).sort((a, b) => b.c - a.c);
+}

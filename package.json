@@ -1,0 +1,19 @@
+{
+  "name": "lahza",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "deploy": "node build.mjs && wrangler pages deploy dist --project-name=lahza --branch=main --commit-dirty=true"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "wrangler": "^3.114.17"
+  },
+  "type": "module"
+}

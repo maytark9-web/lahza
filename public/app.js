@@ -1,0 +1,727 @@
+import { buildSignals, rankForYou, rankFollowing } from '/rank.js';
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    credentials: 'same-origin',
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  if (r.status === 401) { showAuth(); throw new Error('unauth'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'حصلت مشكلة، جرّب تاني.');
+  return data;
+}
+
+const fmt = (n) => {
+  n = Number(n) || 0;
+  if (n < 1000) return String(n);
+  if (n < 1e6) return (n / 1000).toFixed(n < 1e4 ? 1 : 0).replace('.0', '') + ' ألف';
+  return (n / 1e6).toFixed(1).replace('.0', '') + ' مليون';
+};
+const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const avStyle = (seed) => { const h = hue(seed); return `background:linear-gradient(135deg,hsl(${h} 85% 68%),hsl(${(h + 55) % 360} 80% 56%))`; };
+const initial = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
+
+let toastT;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => (t.hidden = true), 2400);
+}
+
+const ICON = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 10.2 12 3l9 7.2"/><path d="M5.5 9.4V20a1 1 0 0 0 1 1H10v-5.4h4V21h3.5a1 1 0 0 0 1-1V9.4"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/></svg>',
+  cmt: '<svg viewBox="0 0 24 24"><path d="M21 11.6c0 4.2-4 7.6-9 7.6-1 0-2-.1-2.9-.4L4 21l1.2-3.6C3.8 16 3 13.9 3 11.6 3 7.4 7 4 12 4s9 3.4 9 7.6Z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.7 10.1c-.7.3-.7 1.3 0 1.6l6.3 2.3 2.3 6.3c.3.7 1.3.7 1.6 0L20.5 3.5Z"/><path d="m10 14 4.5-4.5"/></svg>',
+  soundOn: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M18.6 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  soundOff: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="m16.5 9.5 5 5m0-5-5 5"/></svg>',
+};
+
+const S = {
+  me: null,
+  tab: 'foryou',
+  items: [],
+  list: [],
+  following: new Set(),
+  likes: new Set(),
+  history: load('lz:hist', []),
+  muted: load('lz:muted', 1) !== 0,
+  queue: [],
+  active: -1,
+  rendered: 0,
+  view: 'feed',
+  authMode: 'in',
+  pending: null,
+};
+
+/* ---------- boot ---------- */
+(async function init() {
+  $('#tabbar').innerHTML = `
+    <button data-go="feed" class="on" aria-label="الرئيسية">${ICON.home}</button>
+    <button data-go="discover" aria-label="اكتشف">${ICON.search}</button>
+    <button data-go="upload" class="plus" aria-label="ارفع فيديو">${ICON.plus}</button>
+    <button data-go="profile" aria-label="حسابي">${ICON.user}</button>`;
+  $('#tabbar').addEventListener('click', onTab);
+  $('#feedSeg').addEventListener('click', onFeedTab);
+  $('#authSeg').addEventListener('click', onAuthMode);
+  $('#aGo').addEventListener('click', doAuth);
+  $('#aPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doAuth(); });
+  $('#soundBtn').addEventListener('click', toggleSound);
+  $('#cmSend').addEventListener('click', sendComment);
+  $('#cClose').addEventListener('click', closeComposer);
+  $('#cChoose').addEventListener('click', () => $('#cFile').click());
+  $('#cFile').addEventListener('change', onPickFile);
+  $('#cGo').addEventListener('click', publish);
+  $('#q').addEventListener('input', renderDiscover);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); reportActive(); } });
+  window.addEventListener('pagehide', () => { flushStats(); reportActive(); });
+  syncSound();
+
+  try {
+    const r = await api('/api/me');
+    if (r.user) enter(r.user, r.following);
+    else showAuth();
+  } catch (e) { showAuth(); }
+  $('#boot').hidden = true;
+})();
+
+/* ---------- auth ---------- */
+function showAuth() {
+  $('#main').hidden = true;
+  $('#auth').hidden = false;
+}
+function onAuthMode(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  S.authMode = b.dataset.mode;
+  $$('#authSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#fldName').hidden = S.authMode !== 'up';
+  $('#aGo').textContent = S.authMode === 'up' ? 'اعمل حساب' : 'دخول';
+  $('#aPass').autocomplete = S.authMode === 'up' ? 'new-password' : 'current-password';
+  $('#aErr').textContent = '';
+}
+async function doAuth() {
+  const handle = $('#aHandle').value.trim().toLowerCase();
+  const pass = $('#aPass').value;
+  const name = $('#aName').value.trim();
+  $('#aErr').textContent = '';
+  if (!handle || !pass) return ($('#aErr').textContent = 'اكتب اسم المستخدم والباسورد.');
+  $('#aGo').disabled = true;
+  try {
+    const body = S.authMode === 'up' ? { handle, pass, name } : { handle, pass };
+    const r = await api('/api/' + (S.authMode === 'up' ? 'signup' : 'login'), { method: 'POST', body: JSON.stringify(body) });
+    $('#auth').hidden = true;
+    enter(r.user, []);
+  } catch (e) {
+    $('#aErr').textContent = e.message;
+  } finally { $('#aGo').disabled = false; }
+}
+
+/* ---------- app entry ---------- */
+async function enter(user, following) {
+  S.me = user;
+  S.following = new Set(following || []);
+  $('#main').hidden = false;
+  $('#auth').hidden = true;
+  go('feed');
+  await loadFeed();
+  const qv = new URLSearchParams(location.search).get('v');
+  if (qv) focusVideo(qv);
+}
+
+/* ---------- nav ---------- */
+function onTab(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go === 'upload') return openComposer();
+  go(b.dataset.go);
+}
+function go(view) {
+  S.view = view;
+  $('#vFeed').hidden = view !== 'feed';
+  $('#vDiscover').hidden = view !== 'discover';
+  $('#vProfile').hidden = view !== 'profile';
+  $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === view));
+  if (view === 'discover') loadDiscover();
+  if (view === 'profile' && S.me) openProfile(S.me.h);
+}
+
+/* ---------- feed ---------- */
+async function loadFeed() {
+  const feed = $('#feed');
+  feed.innerHTML = '<div class="skel"></div>';
+  const r = await api('/api/candidates?n=150');
+  S.items = r.items || [];
+  S.following = new Set(r.following || []);
+  S.me = r.user || S.me;
+  renderFeed();
+}
+
+function ranked() {
+  const now = Date.now();
+  if (S.tab === 'following') return rankFollowing(S.items, S.following);
+  const sig = buildSignals(S.history, S.following);
+  return rankForYou(S.items, sig, now);
+}
+
+function renderFeed() {
+  const feed = $('#feed');
+  const list = ranked();
+  feed.innerHTML = '';
+  S.rendered = 0;
+  S.active = -1;
+  $('#feedMsg').hidden = true;
+  if (!list.length) {
+    $('#feedMsg').hidden = false;
+    $('#feedMsg').innerHTML = S.tab === 'following'
+      ? '<div class="big">لسه مش متابع حد</div><p>افتح أي فيديو واضغط «متابعة» وتلاقي فيديوهاته هنا.</p>'
+      : '<div class="big">لسه مفيش فيديوهات</div><p>ارفع أول فيديو من الزرار اللي في النص.</p>';
+    return;
+  }
+  S.list = list;
+  appendItems(12);
+  observe();
+}
+
+function appendItems(n) {
+  const feed = $('#feed');
+  const list = S.list || [];
+  const end = Math.min(list.length, S.rendered + n);
+  for (let i = S.rendered; i < end; i++) feed.appendChild(itemEl(list[i], i));
+  S.rendered = end;
+}
+
+function itemEl(v, i) {
+  const el = document.createElement('article');
+  el.className = 'item';
+  el.dataset.id = v.id;
+  el.dataset.i = i;
+  if (v.w && v.h && v.w > v.h) el.classList.add('wide');
+  const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
+  el.innerHTML = `
+    <img class="poster" src="/poster/${v.id}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async">
+    <div class="shade"></div>
+    <div class="rail">
+      <button class="act like${v.liked ? ' liked' : ''}" data-act="like" aria-label="إعجاب">
+        ${ICON.heart}<span>${fmt(v.likes)}</span></button>
+      <button class="act" data-act="cmt" aria-label="تعليقات">
+        ${ICON.cmt}<span>${fmt(v.comments)}</span></button>
+      <button class="act" data-act="share" aria-label="مشاركة">
+        ${ICON.share}<span>مشاركة</span></button>
+    </div>
+    <div class="meta">
+      <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
+      <p class="cap">${escapeHtml(v.cap)}</p>
+      ${tags ? `<div class="tags">${tags}</div>` : ''}
+    </div>
+    <div class="bar"><i></i></div>`;
+
+  if (!v.mine && !v.followed) {
+    const b = document.createElement('button');
+    b.className = 'followChip';
+    b.textContent = 'متابعة';
+    b.style.cssText = 'margin-top:8px;background:var(--grad);color:#06060a;font-weight:800;font-size:12.5px;padding:5px 12px;border-radius:20px';
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFollow(v, el, b); });
+    el.querySelector('.meta').appendChild(b);
+  }
+
+  el.addEventListener('click', (e) => onItemClick(e, v, el));
+  return el;
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let lastTap = 0, lastTapX = 0, lastTapY = 0;
+function onItemClick(e, v, el) {
+  const act = e.target.closest('[data-act]');
+  const tag = e.target.closest('[data-tag]');
+  if (tag) { openTag(tag.dataset.tag); return; }
+  if (act) {
+    const a = act.dataset.act;
+    if (a === 'like') return toggleLike(v, el);
+    if (a === 'cmt') return openComments(v);
+    if (a === 'share') return share(v);
+    if (a === 'prof') return openProfile(v.handle);
+    return;
+  }
+  const now = Date.now();
+  if (now - lastTap < 300 && Math.abs(e.clientX - lastTapX) < 40 && Math.abs(e.clientY - lastTapY) < 40) {
+    lastTap = 0;
+    if (!v.liked) toggleLike(v, el);
+    heartAt(el, e.clientX, e.clientY);
+    return;
+  }
+  lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
+  const vid = el.querySelector('video');
+  if (vid) { S.muted = !vid.muted; save('lz:muted', S.muted ? 1 : 0); syncSound(); }
+}
+
+function heartAt(el, x, y) {
+  const r = el.getBoundingClientRect();
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'heart');
+  s.style.left = x - r.left + 'px';
+  s.style.top = y - r.top + 'px';
+  s.innerHTML = '<path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/>';
+  el.appendChild(s);
+  setTimeout(() => s.remove(), 900);
+}
+
+async function toggleLike(v, el) {
+  v.liked = !v.liked;
+  v.likes += v.liked ? 1 : -1;
+  const b = el.querySelector('.like');
+  b.classList.toggle('liked', v.liked);
+  b.querySelector('span').textContent = fmt(v.likes);
+  try {
+    const r = await api('/api/like', { method: 'POST', body: JSON.stringify({ id: v.id, on: v.liked }) });
+    v.likes = r.likes;
+    b.querySelector('span').textContent = fmt(v.likes);
+  } catch (e) { toast(e.message); }
+}
+
+async function toggleFollow(v, el, btn) {
+  v.followed = !v.followed;
+  btn.textContent = v.followed ? 'متابَع' : 'متابعة';
+  btn.style.background = v.followed ? 'rgba(255,255,255,.16)' : 'var(--grad)';
+  btn.style.color = v.followed ? '#fff' : '#06060a';
+  v.followed ? S.following.add(v.uid) : S.following.delete(v.uid);
+  try {
+    await api('/api/follow', { method: 'POST', body: JSON.stringify({ uid: v.uid, on: v.followed }) });
+    toast(v.followed ? 'بقيت بتتابع @' + v.handle : 'شلت المتابعة');
+  } catch (e) { toast(e.message); }
+}
+
+function onFeedTab(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  S.tab = b.dataset.tab;
+  $$('#feedSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  renderFeed();
+}
+
+function toggleSound() {
+  S.muted = !S.muted;
+  save('lz:muted', S.muted ? 1 : 0);
+  syncSound();
+}
+function syncSound() {
+  const btn = $('#soundBtn');
+  if (btn) btn.innerHTML = S.muted ? ICON.soundOff : ICON.soundOn;
+  const items = $$('#feed .item');
+  const el = items[S.active];
+  const vid = el && el.querySelector('video');
+  if (vid) vid.muted = S.muted;
+}
+
+/* ---------- playback ---------- */
+let io;
+function observe() {
+  if (io) io.disconnect();
+  io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting && e.intersectionRatio > 0.6) activate(e.target);
+      else if (!e.isIntersecting) deactivate(e.target);
+    }
+    if (entries.some((e) => e.isIntersecting) && entries.some((e) => e.target === $$('#feed .item').at(-1))) {
+      appendItems(12);
+      observe();
+    }
+  }, { threshold: [0, 0.6, 0.9] });
+  $$('#feed .item').forEach((el) => io.observe(el));
+  const first = $('#feed .item');
+  if (first) activate(first);
+}
+
+function activate(el) {
+  const all = $$('#feed .item');
+  const i = all.indexOf(el);
+  if (i < 0) return;
+  S.active = i;
+  let v = el.querySelector('video');
+  if (!v) {
+    v = document.createElement('video');
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.loop = true;
+    v.preload = 'auto';
+    v.muted = S.muted;
+    v.src = '/media/' + el.dataset.id;
+    el.appendChild(v);
+    v.addEventListener('loadeddata', () => el.classList.add('ready'));
+    v.addEventListener('timeupdate', () => {
+      const p = v.duration ? v.currentTime / v.duration : 0;
+      const bar = el.querySelector('.bar i');
+      if (bar) bar.style.width = Math.min(100, p * 100) + '%';
+      el.dataset.max = String(Math.max(Number(el.dataset.max || 0), v.currentTime || 0));
+    });
+  }
+  v.muted = S.muted;
+  const p = v.play();
+  if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
+  const next = all[i + 1];
+  if (next && !next.querySelector('video')) {
+    const nv = document.createElement('video');
+    nv.preload = 'metadata';
+    nv.muted = true;
+    nv.setAttribute('playsinline', '');
+    nv.src = '/media/' + next.dataset.id;
+    next.appendChild(nv);
+  }
+}
+
+function deactivate(el) {
+  const v = el.querySelector('video');
+  if (v && !v.paused) v.pause();
+  reportItem(el);
+}
+
+function reportItem(el) {
+  const id = el.dataset.id;
+  const v = el.querySelector('video');
+  const item = (S.items || []).find((x) => x.id === id);
+  if (!item) return;
+  const dur = v && v.duration ? v.duration : item.d || 0;
+  const watched = Math.min(Number(el.dataset.max || 0), dur || 0);
+  if (!dur || watched < 0.4) return;
+  const pct = Math.min(1, watched / dur);
+  const done = pct > 0.9;
+  const h = S.history.filter((x) => x.id !== id);
+  h.unshift({ id, uid: item.uid, tags: item.tags || [], pct: Math.round(pct * 100) / 100, done, ts: Date.now() });
+  S.history = h.slice(0, 400);
+  save('lz:hist', S.history);
+  S.queue.push({ id, ms: Math.round(watched * 1000), done });
+  if (S.queue.length >= 6) flushStats();
+}
+
+function reportActive() {
+  const items = $$('#feed .item');
+  const el = items[S.active];
+  if (el) reportItem(el);
+}
+
+let flushing = false;
+async function flushStats() {
+  if (flushing || !S.queue.length) return;
+  flushing = true;
+  const batch = S.queue.splice(0, 20);
+  try { await api('/api/stats', { method: 'POST', body: JSON.stringify({ items: batch }) }); } catch (e) {}
+  flushing = false;
+}
+
+/* ---------- comments ---------- */
+let cmVideo = null;
+async function openComments(v) {
+  cmVideo = v;
+  $('#cmTitle').textContent = `التعليقات (${fmt(v.comments)})`;
+  $('#cmList').innerHTML = '<p class="empty">بتحمّل…</p>';
+  $('#comments').hidden = false;
+  const r = await api('/api/comments?id=' + v.id);
+  renderComments(r.items || []);
+}
+function renderComments(items) {
+  const list = $('#cmList');
+  if (!items.length) { list.innerHTML = '<p class="empty">مفيش تعليقات. كن أول واحد.</p>'; return; }
+  list.innerHTML = items.map((c) => `
+    <div class="cm">
+      <i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>
+      <div class="txt"><div class="nm">@${escapeHtml(c.handle)}</div><div class="bd">${escapeHtml(c.text)}</div></div>
+    </div>`).join('');
+}
+async function sendComment() {
+  if (!cmVideo) return;
+  const inp = $('#cmInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  try {
+    const r = await api('/api/comment', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, text }) });
+    cmVideo.comments = r.comments;
+    $('#cmTitle').textContent = `التعليقات (${fmt(r.comments)})`;
+    const list = $('#cmList');
+    if (list.querySelector('.empty')) list.innerHTML = '';
+    list.insertAdjacentHTML('afterbegin', `
+      <div class="cm"><i class="av" style="${avStyle(S.me.h)}">${initial(S.me.n)}</i>
+      <div class="txt"><div class="nm">@${escapeHtml(S.me.h)}</div><div class="bd">${escapeHtml(r.comment.text)}</div></div></div>`);
+    const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
+    if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- share ---------- */
+async function share(v) {
+  const url = location.origin + '/v/' + v.id;
+  const data = { title: 'لحظة', text: v.cap || `فيديو من @${v.handle}`, url };
+  if (navigator.share) {
+    try { await navigator.share(data); return; } catch { }
+  }
+  try { await navigator.clipboard.writeText(url); toast('اتنسخ اللينك'); }
+  catch { toast(url); }
+}
+
+/* ---------- discover ---------- */
+let discoverCache = null;
+async function loadDiscover() {
+  if (!discoverCache) {
+    try { discoverCache = await api('/api/discover'); } catch (e) { return; }
+  }
+  renderDiscover();
+}
+function renderDiscover() {
+  if (!discoverCache) return;
+  const q = $('#q').value.trim().toLowerCase();
+  const tags = discoverCache.tags.filter((t) => !q || t.tag.includes(q.replace(/^#/, '')));
+  $('#tagList').innerHTML = tags.map((t) => `<button class="tagChip" data-tag="${t.tag}">#${t.tag}<b>${fmt(t.n)}</b></button>`).join('');
+  $$('#tagList [data-tag]').forEach((b) => b.addEventListener('click', () => openTag(b.dataset.tag)));
+  const items = (S.items || []).filter((v) => !q || (v.cap || '').toLowerCase().includes(q) || (v.tags || []).some((t) => t.includes(q)));
+  const g = $('#gridDiscover');
+  g.innerHTML = items.slice(0, 60).map((v) => cellHtml(v)).join('');
+  bindCells(g);
+}
+function cellHtml(v) {
+  return `<button class="cell" data-id="${v.id}">
+    <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async">
+    <span class="cv">▶ ${fmt(v.views)}</span></button>`;
+}
+function bindCells(root) {
+  $$('.cell', root).forEach((c) => c.addEventListener('click', () => focusVideo(c.dataset.id)));
+}
+
+async function openTag(tag) {
+  go('feed');
+  const r = await api('/api/tag?t=' + encodeURIComponent(tag));
+  S.list = r.items || [];
+  S.rendered = 0;
+  const feed = $('#feed');
+  feed.innerHTML = '';
+  if (!S.list.length) { toast('مفيش فيديوهات بالهاشتاج ده'); return; }
+  appendItems(12);
+  observe();
+}
+
+/* ---------- profile ---------- */
+async function openProfile(handle) {
+  if (!handle) return;
+  if (S.view !== 'profile') {
+    S.view = 'profile';
+    $('#vFeed').hidden = true;
+    $('#vDiscover').hidden = true;
+    $('#vProfile').hidden = false;
+    $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === 'profile'));
+  }
+  const r = await api('/api/profile?h=' + encodeURIComponent(handle));
+  const u = r.user;
+  $('#pAvatar').style.cssText = avStyle(u.handle);
+  $('#pAvatar').firstElementChild.textContent = initial(u.name || u.handle);
+  $('#pName').textContent = u.name || u.handle;
+  $('#pHandle').textContent = '@' + u.handle;
+  $('#pStats').innerHTML = `
+    <div><b>${fmt(r.counts.videos)}</b><span>فيديو</span></div>
+    <div><b>${fmt(r.counts.followers)}</b><span>متابِع</span></div>
+    <div><b>${fmt(r.counts.following)}</b><span>متابَع</span></div>
+    <div><b>${fmt(r.counts.likes)}</b><span>إعجاب</span></div>`;
+  const acts = $('#pActions');
+  acts.innerHTML = '';
+  if (r.isMe) {
+    acts.innerHTML = `<button class="primary" id="pNew">ارفع فيديو</button><button class="ghostBtn" id="pOut">خروج</button>`;
+    $('#pNew').addEventListener('click', openComposer);
+    $('#pOut').addEventListener('click', async () => {
+      await api('/api/logout', { method: 'POST' });
+      location.reload();
+    });
+  } else {
+    const b = document.createElement('button');
+    b.className = r.following ? 'ghostBtn' : 'primary';
+    b.textContent = r.following ? 'متابَع' : 'متابعة';
+    b.addEventListener('click', async () => {
+      try {
+        await api('/api/follow', { method: 'POST', body: JSON.stringify({ uid: u.id, on: !r.following }) });
+        openProfile(handle);
+      } catch (e) { toast(e.message); }
+    });
+    acts.appendChild(b);
+  }
+  const g = $('#pGrid');
+  g.innerHTML = r.videos.map((v) => cellHtml(v)).join('');
+  $('#pEmpty').hidden = r.videos.length > 0;
+  bindCells(g);
+  if (r.isMe) {
+    $$('.cell', g).forEach((c) => {
+      let t;
+      c.addEventListener('pointerdown', () => { t = setTimeout(async () => {
+        if (!confirm('تمسح الفيديو ده؟')) return;
+        try { await api('/api/video/' + c.dataset.id, { method: 'DELETE' }); toast('اتمسح'); openProfile(handle); }
+        catch (e) { toast(e.message); }
+      }, 650); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => c.addEventListener(ev, () => clearTimeout(t)));
+    });
+  }
+}
+
+async function focusVideo(id) {
+  go('feed');
+  const i = (S.list || []).findIndex((v) => v.id === id);
+  if (i >= 0) {
+    while (S.rendered <= i) appendItems(12);
+    observe();
+    const el = $$('#feed .item')[i];
+    if (el) el.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const r = await api('/api/video/' + id);
+  if (!r.video) return;
+  S.list = [r.video, ...(S.list || []).filter((v) => v.id !== id)];
+  S.rendered = 0;
+  $('#feed').innerHTML = '';
+  appendItems(12);
+  observe();
+}
+
+/* ---------- upload ---------- */
+function openComposer() {
+  $('#composer').hidden = false;
+  $('#cPick').hidden = false;
+  $('#cEdit').hidden = true;
+  $('#cFile').value = '';
+  $('#cCap').value = '';
+  $('#cHint').textContent = 'أقصى حجم ٤٠ ميجا · لحد دقيقتين';
+  S.pending = null;
+}
+function closeComposer() {
+  $('#composer').hidden = true;
+  const v = $('#cPrev');
+  if (v) { v.pause && v.pause(); v.removeAttribute('src'); }
+  S.pending = null;
+}
+
+async function onPickFile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const MAX = 40 * 1024 * 1024;
+  if (file.size > MAX) {
+    $('#cHint').textContent = `الملف ${(file.size / 1048576).toFixed(0)} ميجا وأقصى حاجة ٤٠. جرّب مقطع أقصر.`;
+    return;
+  }
+  $('#cHint').textContent = 'بنجهّز الفيديو…';
+  try {
+    const meta = await probe(file);
+    if (meta.dur > 125) { $('#cHint').textContent = 'المقطع أطول من دقيقتين. قصّره وجرّب تاني.'; return; }
+    const poster = await makePoster(file);
+    S.pending = { file, poster, ...meta };
+    const pv = $('#cPrev');
+    pv.src = URL.createObjectURL(file);
+    pv.muted = true;
+    $('#cDur').textContent = Math.round(meta.dur) + ' ث';
+    $('#cPick').hidden = true;
+    $('#cEdit').hidden = false;
+    $('#cHint').textContent = '';
+  } catch (err) {
+    $('#cHint').textContent = 'مش عارفين نقرا الفيديو ده. جرّب فيديو تاني.';
+  }
+}
+
+function probe(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    v.src = url;
+    v.onloadedmetadata = () => {
+      const out = { dur: v.duration || 0, w: v.videoWidth || 0, h: v.videoHeight || 0 };
+      URL.revokeObjectURL(url);
+      res(out);
+    };
+    v.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad video')); };
+  });
+}
+
+async function makePoster(file) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video');
+  v.src = url; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', '');
+  await new Promise((r) => { v.onloadeddata = r; v.onerror = r; setTimeout(r, 2500); });
+  try { await v.play(); } catch {}
+  await new Promise((r) => setTimeout(r, 150));
+  v.pause();
+  const w0 = v.videoWidth || 720, h0 = v.videoHeight || 1280;
+  const w = Math.min(720, w0);
+  const h = Math.round((w * h0) / w0);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(v, 0, 0, w, h);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+  URL.revokeObjectURL(url);
+  return blob;
+}
+
+function put(url, blob, type, onProgress) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', url);
+    x.setRequestHeader('Content-Type', type);
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress && onProgress(e.loaded / e.total);
+    x.onload = () => (x.status >= 200 && x.status < 300 ? res(JSON.parse(x.responseText || '{}')) : rej(new Error(safeErr(x))));
+    x.onerror = () => rej(new Error('الشبكة وقعت، جرّب تاني.'));
+    x.send(blob);
+  });
+}
+function safeErr(x) { try { return JSON.parse(x.responseText).error || 'فشل الرفع'; } catch { return 'فشل الرفع'; } }
+
+async function publish() {
+  if (!S.pending) return;
+  const btn = $('#cGo');
+  const prog = $('#cProg');
+  btn.disabled = true;
+  prog.hidden = false;
+  const fill = prog.querySelector('i');
+  const label = prog.querySelector('span');
+  try {
+    const p = S.pending;
+    const init = await api('/api/video/init', {
+      method: 'POST',
+      body: JSON.stringify({ size: p.file.size, d: Math.round(p.dur), w: p.w, h: p.h }),
+    });
+    label.textContent = '٠٪';
+    await put('/api/video/' + init.id + '/file', p.file, p.file.type || 'video/mp4', (f) => {
+      fill.style.width = f * 100 + '%';
+      label.textContent = Math.round(f * 100) + '٪';
+    });
+    if (p.poster) await put('/api/video/' + init.id + '/poster', p.poster, 'image/jpeg');
+    label.textContent = 'بننشر…';
+    await api('/api/video/' + init.id + '/publish', {
+      method: 'POST',
+      body: JSON.stringify({ caption: $('#cCap').value }),
+    });
+    closeComposer();
+    toast('الفيديو اتنشر');
+    discoverCache = null;
+    await loadFeed();
+    S.view = 'feed';
+    go('profile');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    prog.hidden = true;
+    fill.style.width = '0';
+  }
+}
+
+/* ---------- sheets close on backdrop ---------- */
+for (const id of ['comments', 'composer']) {
+  document.addEventListener('click', (e) => {
+    if (e.target.id === id) $(`#${id}`).hidden = true;
+  });
+}

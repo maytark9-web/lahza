@@ -1,0 +1,11 @@
+{
+  "name": "لحظة — فيديو قصير",
+  "short_name": "لحظة",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07070B",
+  "theme_color": "#07070B",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

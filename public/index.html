@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>لحظة — فيديو قصير</title>
+<meta name="theme-color" content="#07070B">
+<meta name="description" content="لحظة — منصة فيديو قصير: ارفع مقطعك، شوف اللي يعجبك، وتابع اللي بتحبه.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="boot" class="boot">
+  <div class="bootMark"><span>لحظة</span></div>
+  <div class="bootBar"><i></i></div>
+</div>
+
+<section id="auth" class="auth" hidden>
+  <div class="authHead">
+    <div class="mark">لحظة</div>
+    <p class="tag">لحظاتك في فيديو قصير.</p>
+  </div>
+  <div class="authCard">
+    <div class="seg" id="authSeg">
+      <button data-mode="in" class="on">تسجيل دخول</button>
+      <button data-mode="up">حساب جديد</button>
+    </div>
+    <label class="fld"><span>اسم المستخدم</span><input id="aHandle" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="hema" autocomplete="username"></label>
+    <label class="fld" id="fldName" hidden><span>الاسم اللي يظهر</span><input id="aName" placeholder="هيما" autocomplete="nickname"></label>
+    <label class="fld"><span>الباسورد</span><input id="aPass" type="password" placeholder="٦ حروف على الأقل" autocomplete="current-password"></label>
+    <p class="err" id="aErr"></p>
+    <button id="aGo" class="primary">دخول</button>
+  </div>
+  <p class="fine">حسابك على لحظة بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.</p>
+</section>
+
+<main id="main" hidden>
+
+  <section id="vFeed" class="view">
+    <div class="feedTop">
+      <div class="seg segTop" id="feedSeg">
+        <button data-tab="foryou" class="on">لك</button>
+        <button data-tab="following">متابَعين</button>
+      </div>
+      <button id="soundBtn" class="roundBtn" aria-label="الصوت"></button>
+    </div>
+    <div id="feed" class="feed"></div>
+    <div id="feedMsg" class="feedMsg" hidden></div>
+  </section>
+
+  <section id="vDiscover" class="view" hidden>
+    <header class="pageHead"><h1>اكتشف</h1></header>
+    <div class="searchWrap">
+      <input id="q" placeholder="دوّر على فيديو أو هاشتاج" inputmode="search">
+    </div>
+    <div id="tagList" class="tagList"></div>
+    <div id="gridDiscover" class="grid"></div>
+  </section>
+
+  <section id="vProfile" class="view" hidden>
+    <header class="profHead">
+      <div class="avatar" id="pAvatar"><span></span></div>
+      <h1 id="pName">—</h1>
+      <p class="handle" id="pHandle" dir="ltr">@—</p>
+      <div class="stats" id="pStats"></div>
+      <div class="profActions" id="pActions"></div>
+    </header>
+    <div id="pGrid" class="grid"></div>
+    <p class="empty" id="pEmpty" hidden>لسه مفيش فيديوهات هنا.</p>
+  </section>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-go="feed" class="on" aria-label="الرئيسية"></button>
+    <button data-go="discover" aria-label="اكتشف"></button>
+    <button data-go="upload" class="plus" aria-label="ارفع فيديو"></button>
+    <button data-go="profile" aria-label="حسابي"></button>
+  </nav>
+
+  <div id="composer" class="sheetWrap" hidden>
+    <div class="sheet">
+      <div class="sheetGrip"></div>
+      <h2>فيديو جديد</h2>
+      <div id="cPick" class="pick">
+        <input id="cFile" type="file" accept="video/*" hidden>
+        <button class="primary" id="cChoose">اختار فيديو من الموبايل</button>
+        <p class="hint" id="cHint">أقصى حجم ٤٠ ميجا · لحد دقيقتين</p>
+      </div>
+      <div id="cEdit" hidden>
+        <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><span id="cDur" class="chip"></span></div>
+        <label class="fld"><span>الكلام على الفيديو</span><textarea id="cCap" rows="3" placeholder="اكتب حاجة… واستخدم #هاشتاج"></textarea></label>
+        <div id="cTags" class="tags"></div>
+        <div class="prog" id="cProg" hidden><i></i><span></span></div>
+        <button class="primary" id="cGo">انشر</button>
+      </div>
+      <button class="ghostX" id="cClose">إلغاء</button>
+    </div>
+  </div>
+
+  <div id="comments" class="sheetWrap" hidden>
+    <div class="sheet sheetTall">
+      <div class="sheetGrip"></div>
+      <h2 id="cmTitle">التعليقات</h2>
+      <div id="cmList" class="cmList"></div>
+      <div class="cmBar">
+        <input id="cmInput" placeholder="اكتب تعليق…" maxlength="300">
+        <button id="cmSend" class="primary sm">إرسال</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</main>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
