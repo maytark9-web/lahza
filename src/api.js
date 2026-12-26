@@ -88,6 +88,63 @@ async function meOf(env, request) {
   return await kv.get(env, 'u:' + uid);
 }
 
+// ---------- moderation ----------
+const MOD_PROMPT = `إنت مراجع محتوى لمنصة فيديو قصير مصرية. هتاخد كابشن الفيديو وصورته.
+راجع لو فيه: محتوى جنسي، عنف، تهديد، تنمّر، كراهية، مخدرات، محتوى يضر أطفال، انتحال شخصية، سبام/إعلان مضلّل، أو موسيقى تجارية معروفة.
+متعتبرش الكلام العادي أو المزاح أو الرياضة أو الطبخ مخالف.
+رجّع JSON بس بالشكل ده من غير أي كلام تاني:
+{"verdict":"ok"|"review"|"block","category":"","reason":"سبب قصير بالعربي"}`;
+
+function parseJsonLoose(t) {
+  const s2 = String(t || '').replace(/```json|```/g, '').trim();
+  const i = s2.indexOf('{');
+  const j = s2.lastIndexOf('}');
+  if (i < 0 || j < 0) return null;
+  try { return JSON.parse(s2.slice(i, j + 1)); } catch { return null; }
+}
+
+async function moderate(env, caption, posterUrl) {
+  if (!env.GEMINI_KEY) return { verdict: 'ok', reason: 'no key', category: '' };
+  try {
+    const parts = [{ text: MOD_PROMPT + '\n\nالكابشن: ' + String(caption || '').slice(0, 300) }];
+    if (posterUrl) {
+      const r = await fetch(posterUrl);
+      if (r.ok) {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.byteLength < 400000) parts.push({ inlineData: { mimeType: 'image/jpeg', data: b64(buf) } });
+      }
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 25000);
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=' + env.GEMINI_KEY,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, maxOutputTokens: 200 } }),
+        signal: ac.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return { verdict: 'review', reason: 'فحص: HTTP ' + res.status, category: '' };
+    const data = await res.json();
+    const cand = (data.candidates || [])[0] || {};
+    const text = (((cand.content || {}).parts || [])[0] || {}).text || '';
+    const j = parseJsonLoose(text);
+    if (!j) return { verdict: 'review', reason: 'رد غير واضح من الفحص', category: '' };
+    const verdict = ['ok', 'review', 'block'].includes(j.verdict) ? j.verdict : 'review';
+    return { verdict, reason: clean(j.reason, 160), category: clean(j.category, 40) };
+  } catch (e) {
+    return { verdict: 'review', reason: 'فحص: ' + String((e && e.message) || e).slice(0, 120), category: '' };
+  }
+}
+
+async function queueReport(env, rep) {
+  const list = (await kv.get(env, 'reps')) || [];
+  list.unshift(rep);
+  await kv.put(env, 'reps', list.slice(0, 300));
+}
+
 // ---------- notifications & dms ----------
 async function pushNotif(env, toUid, n) {
   if (!toUid || !n || toUid === n.from.uid) return;
@@ -121,7 +178,7 @@ async function likedOf(env, uid) {
   return new Set((await kv.get(env, 'lk:' + uid)) || []);
 }
 
-export async function handleApi(request, env, url) {
+export async function handleApi(request, env, url, ctx) {
   const path = url.pathname.slice(4) || '/';
   const m = request.method;
   const parts = path.split('/').filter(Boolean);
@@ -143,6 +200,7 @@ export async function handleApi(request, env, url) {
     };
     await kv.put(env, 'u:' + id, u);
     await env.KV.put('h:' + handle, id);
+    if (!(await env.KV.get('admin'))) await env.KV.put('admin', id);
     const sid = await makeSession(env, id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
   }
@@ -165,8 +223,8 @@ export async function handleApi(request, env, url) {
 
   if (path === '/me' && m === 'GET') {
     if (!me) return json({ user: null });
-    const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
-    return json({ user: pubUser(me), following: [...fg], likes: [...lk] });
+    const [fg, lk, admin] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id), env.KV.get('admin')]);
+    return json({ user: pubUser(me), following: [...fg], likes: [...lk], admin: admin === me.id });
   }
 
   // everything else needs an account
@@ -178,7 +236,7 @@ export async function handleApi(request, env, url) {
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, n);
     const [docs, fg, lk, blk] = await Promise.all([videoDocs(env, ids), followsOf(env, me.id), likedOf(env, me.id), kv.get(env, 'blk:' + me.id)]);
     const blocked = new Set(blk || []);
-    const items = docs.filter((v) => !blocked.has(v.uid)).map((v) => pubVideo(v, me, fg, lk));
+    const items = docs.filter((v) => !blocked.has(v.uid) && !v.hidden).map((v) => pubVideo(v, me, fg, lk));
     return json({ items, following: [...fg], me: pubUser(me) });
   }
 
@@ -333,6 +391,16 @@ export async function handleApi(request, env, url) {
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);
+    const checkIt = async () => {
+      const mod = await moderate(env, cap, p.posterUrl || '');
+      if (mod.verdict === 'ok') return;
+      const cur = (await kv.get(env, 'v:' + id)) || v;
+      cur.mod = mod;
+      if (mod.verdict === 'block') cur.hidden = true;
+      await kv.put(env, 'v:' + id, cur);
+      await queueReport(env, { id: rid(8), vid: id, uid: me.id, handle: me.h, type: 'auto', reason: mod.reason, category: mod.category, verdict: mod.verdict, c: now() });
+    };
+    if (ctx && ctx.waitUntil) ctx.waitUntil(checkIt().catch(() => {}));
     if (sound) {
       const snd2 = await kv.get(env, 'snd:' + sound.id);
       if (snd2) { snd2.uses = (snd2.uses || 0) + 1; await kv.put(env, 'snd:' + sound.id, snd2); }
@@ -342,7 +410,7 @@ export async function handleApi(request, env, url) {
     const nuv = [id, ...((uv || []).filter((x) => x !== id))].slice(0, 500);
     await Promise.all([kv.put(env, VINDEX, nvl), kv.put(env, 'uv:' + me.id, nuv), kv.del(env, 'pend:' + id)]);
     await notifyMentions(env, cap, { uid: me.id, handle: me.h, name: me.n }, id);
-    return json({ video: pubVideo(v, me, new Set(), new Set()) });
+    return json({ video: pubVideo(v, me, new Set(), new Set()), review: 'pending' });
   }
 
   if (parts[0] === 'video' && parts.length === 2 && m === 'DELETE') {
@@ -361,6 +429,59 @@ export async function handleApi(request, env, url) {
       kv.del(env, 'V:' + id),
     ]);
     await dropRelease(env, 'v-' + id);
+    return json({ ok: true });
+  }
+
+  // ---------- reports / admin ----------
+  if (path === '/report' && m === 'POST') {
+    const { vid, reason } = await request.json().catch(() => ({}));
+    const v = await kv.get(env, 'v:' + vid);
+    if (!v) return bad('الفيديو مش موجود.', 404);
+    const why = clean(reason, 200) || 'بلاغ من مستخدم';
+    await queueReport(env, { id: rid(8), vid, uid: me.id, handle: me.h, type: 'user', reason: why, verdict: 'review', category: '', c: now() });
+    const judge = async () => {
+      const mod = await moderate(env, (v.cap || '') + ' | بلاغ: ' + why, v.posterUrl || '');
+      const cur = (await kv.get(env, 'v:' + vid)) || v;
+      if (mod.verdict === 'block') { cur.hidden = true; await kv.put(env, 'v:' + vid, cur); }
+      const list = (await kv.get(env, 'reps')) || [];
+      const row = list.find((r) => r.vid === vid && r.uid === me.id);
+      if (row) { row.verdict = mod.verdict; row.aiReason = mod.reason; row.category = mod.category; await kv.put(env, 'reps', list); }
+    };
+    if (ctx && ctx.waitUntil) ctx.waitUntil(judge().catch(() => {}));
+    return json({ ok: true, verdict: 'pending' });
+  }
+  if (path === '/admin/queue' && m === 'GET') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    const list = (await kv.get(env, 'reps')) || [];
+    const out = [];
+    for (const r of list.slice(0, 60)) {
+      const v = await kv.get(env, 'v:' + r.vid);
+      out.push({ ...r, video: v ? { id: v.id, cap: v.cap, handle: v.handle, hidden: !!v.hidden, poster: !!v.poster } : null });
+    }
+    return json({ items: out, isAdmin: true });
+  }
+  if (path === '/admin/act' && m === 'POST') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    const { vid, action } = await request.json().catch(() => ({}));
+    const v = await kv.get(env, 'v:' + vid);
+    if (action === 'delete') {
+      if (v) {
+        await kv.del(env, 'v:' + vid);
+        const vl = (await kv.get(env, VINDEX)) || [];
+        await kv.put(env, VINDEX, vl.filter((x) => x !== vid));
+        const uv = (await kv.get(env, 'uv:' + v.uid)) || [];
+        await kv.put(env, 'uv:' + v.uid, uv.filter((x) => x !== vid));
+        await Promise.all([kv.del(env, 'cm:' + vid), kv.del(env, 'L:' + vid), kv.del(env, 'C:' + vid), kv.del(env, 'V:' + vid)]);
+        await dropRelease(env, 'v-' + vid);
+      }
+    } else if (v) {
+      v.hidden = false;
+      await kv.put(env, 'v:' + vid, v);
+    }
+    const list = (await kv.get(env, 'reps')) || [];
+    await kv.put(env, 'reps', list.filter((r) => r.vid !== vid));
     return json({ ok: true });
   }
 

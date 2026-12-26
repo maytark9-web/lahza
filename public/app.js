@@ -124,6 +124,7 @@ const S = {
   $('#cTools').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openTool(b.dataset.tool); });
   $('#sndBack').addEventListener('click', () => go('feed'));
   $('#docBack').addEventListener('click', () => go(S.me ? 'profile' : 'feed'));
+  $('#admBack').addEventListener('click', () => go('profile'));
   $('#cTerms').addEventListener('click', () => openDoc('terms'));
   document.addEventListener('click', (e) => {
     const d = e.target.closest('[data-doc]');
@@ -144,6 +145,7 @@ const S = {
 
   try {
     const r = await api('/api/me');
+    S.isAdmin = !!r.admin;
     if (r.user) enter(r.user, r.following);
     else showAuth();
   } catch (e) { showAuth(); }
@@ -211,6 +213,7 @@ function go(view) {
   $('#vThread').hidden = view !== 'thread';
   $('#vSound').hidden = view !== 'sound';
   $('#vDoc').hidden = view !== 'doc';
+  $('#vAdmin').hidden = view !== 'admin';
   $('#tabbar').hidden = view === 'thread';
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === view || (view === 'thread' && b.dataset.go === 'inbox')));
   if (view === 'discover') loadDiscover();
@@ -285,6 +288,8 @@ function itemEl(v, i) {
         ${ICON.cmt}<span>${fmt(v.comments)}</span></button>
       <button class="act" data-act="share" aria-label="مشاركة">
         ${ICON.share}<span>مشاركة</span></button>
+      <button class="act" data-act="more" aria-label="المزيد">
+        <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="#fff" stroke="none"/></svg></button>
     </div>
     <div class="meta">
       <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
@@ -324,6 +329,7 @@ function onItemClick(e, v, el) {
     if (a === 'like') return toggleLike(v, el);
     if (a === 'cmt') return openComments(v);
     if (a === 'share') return share(v);
+    if (a === 'more') return reportVideo(v);
     if (a === 'prof') return openProfile(v.handle);
     return;
   }
@@ -574,6 +580,52 @@ async function sendComment() {
     const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
     if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
   } catch (e) { toast(e.message); }
+}
+
+/* ---------- report ---------- */
+async function reportVideo(v) {
+  const why = window.prompt('بلّغ عن الفيديو ده. اكتب السبب (محتوى مخالف، سبام، تقليد صوت مغني…):');
+  if (why === null) return;
+  try {
+    const r = await api('/api/report', { method: 'POST', body: JSON.stringify({ vid: v.id, reason: why || 'بلاغ' }) });
+    toast(r.verdict === 'block' ? 'البلاغ اتسجل والفيديو اتشال' : 'البلاغ وصل للمراجعة، شكرًا');
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- admin queue ---------- */
+async function openAdmin() {
+  S.view = 'admin';
+  $('#vFeed').hidden = true; $('#vDiscover').hidden = true; $('#vProfile').hidden = true;
+  $('#vInbox').hidden = true; $('#vThread').hidden = true; $('#vSound').hidden = true; $('#vDoc').hidden = true;
+  $('#vAdmin').hidden = false; $('#tabbar').hidden = true;
+  $('#admList').innerHTML = '<p class="empty">بتحمّل…</p>';
+  try {
+    const r = await api('/api/admin/queue');
+    renderAdmin(r.items || []);
+  } catch (e) { $('#admList').innerHTML = '<p class="empty">' + escapeHtml(e.message) + '</p>'; }
+}
+
+function renderAdmin(items) {
+  const el = $('#admList');
+  if (!items.length) { el.innerHTML = '<p class="empty">مفيش بلاغات. كل حاجة نضيفة.</p>'; return; }
+  el.innerHTML = items.map((r) => `
+    <div class="row" style="align-items:flex-start">
+      <div class="body">
+        <div class="t1">${r.type === 'auto' ? 'فحص تلقائي' : 'بلاغ من @' + escapeHtml(r.handle || '')} · <span style="color:${r.verdict === 'block' ? 'var(--like)' : 'var(--dim)'}">${r.verdict === 'block' ? 'مخالف' : 'يحتاج مراجعة'}</span></div>
+        <div class="t2">${escapeHtml(r.reason || '')}${r.aiReason ? ' · ' + escapeHtml(r.aiReason) : ''}</div>
+        <div class="t2">${r.video ? '«' + escapeHtml((r.video.cap || '').slice(0, 60)) + '» — @' + escapeHtml(r.video.handle || '') : 'الفيديو اتمسح'}</div>
+        <div class="chips" style="margin-top:8px">
+          <button data-act="del" data-vid="${r.vid}" style="border-color:var(--like);color:var(--like)">امسح الفيديو</button>
+          <button data-act="keep" data-vid="${r.vid}">سيبه</button>
+        </div>
+      </div>
+    </div>`).join('');
+  $$('#admList [data-act]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await api('/api/admin/act', { method: 'POST', body: JSON.stringify({ vid: b.dataset.vid, action: b.dataset.act }) });
+      openAdmin();
+    } catch (e) { toast(e.message); }
+  }));
 }
 
 /* ---------- share ---------- */
@@ -874,6 +926,13 @@ async function openProfile(handle) {
       } catch (e) { toast(e.message); }
     });
     acts.appendChild(del);
+    if (S.isAdmin) {
+      const adm = document.createElement('button');
+      adm.className = 'ghostBtn';
+      adm.textContent = 'لوحة المراجعة';
+      adm.addEventListener('click', openAdmin);
+      acts.appendChild(adm);
+    }
   } else {
     const b = document.createElement('button');
     b.className = r.following ? 'ghostBtn' : 'primary';
@@ -1239,7 +1298,8 @@ async function publish() {
     });
     if (p.poster) await put('/api/video/' + init.id + '/poster', p.poster, 'image/jpeg');
     label.textContent = 'بننشر…';
-    await api('/api/video/' + init.id + '/publish', {
+    let review = 'ok';
+    const pubRes = await api('/api/video/' + init.id + '/publish', {
       method: 'POST',
       body: JSON.stringify({
         caption: $('#cCap').value,
@@ -1250,8 +1310,9 @@ async function publish() {
         soundId: S.edit.sound ? S.edit.sound.id : null,
       }),
     });
+    review = pubRes.review || 'ok';
     closeComposer();
-    toast('الفيديو اتنشر');
+    toast(review === 'review' ? 'الفيديو اتنشر وهو تحت المراجعة' : 'الفيديو اتنشر');
     discoverCache = null;
     try {
       const made = await api('/api/profile?h=' + encodeURIComponent(S.me.handle));

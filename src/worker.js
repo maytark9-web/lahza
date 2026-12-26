@@ -2,11 +2,11 @@ import { handleApi } from './api.js';
 import { serveMedia, servePoster, serveSharePage } from './pages.js';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
     try {
-      if (p.startsWith('/api/')) return await handleApi(request, env, url);
+      if (p.startsWith('/api/')) return await handleApi(request, env, url, ctx);
       if (p.startsWith('/media/')) return await serveMedia(request, env, url);
       if (p.startsWith('/poster/')) return await servePoster(request, env, url);
       if (p.startsWith('/v/')) return await serveSharePage(request, env, url);
