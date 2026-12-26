@@ -104,38 +104,32 @@ function parseJsonLoose(t) {
 }
 
 async function moderate(env, caption, posterUrl) {
-  if (!env.GEMINI_KEY) return { verdict: 'ok', reason: 'no key', category: '' };
-  try {
-    const parts = [{ text: MOD_PROMPT + '\n\nالكابشن: ' + String(caption || '').slice(0, 300) }];
-    if (posterUrl) {
-      const r = await fetch(posterUrl);
-      if (r.ok) {
-        const buf = new Uint8Array(await r.arrayBuffer());
-        if (buf.byteLength < 400000) parts.push({ inlineData: { mimeType: 'image/jpeg', data: b64(buf) } });
-      }
-    }
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 25000);
-    const res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=' + env.GEMINI_KEY,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, maxOutputTokens: 200 } }),
-        signal: ac.signal,
-      }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return { verdict: 'review', reason: 'فحص: HTTP ' + res.status, category: '' };
-    const data = await res.json();
-    const cand = (data.candidates || [])[0] || {};
-    const text = (((cand.content || {}).parts || [])[0] || {}).text || '';
-    const j = parseJsonLoose(text);
-    if (!j) return { verdict: 'review', reason: 'رد غير واضح من الفحص', category: '' };
+  const text = MOD_PROMPT + '\n\nالكابشن: ' + String(caption || '').slice(0, 300);
+  const parse = (t) => {
+    const j = parseJsonLoose(t);
+    if (!j) return null;
     const verdict = ['ok', 'review', 'block'].includes(j.verdict) ? j.verdict : 'review';
     return { verdict, reason: clean(j.reason, 160), category: clean(j.category, 40) };
+  };
+  try {
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 20000);
+    const r = await fetch(env.MOD_PROXY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-kino-device': 'lahza-moderation' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: text }] }),
+      signal: ac.signal,
+    });
+    clearTimeout(tm);
+    if (r.ok) {
+      const d = await r.json();
+      const out = parse(d.text || '');
+      if (out) return out;
+      return { verdict: 'review', reason: 'رد غير واضح من الفحص', category: '' };
+    }
+    return { verdict: 'review', reason: 'فحص: HTTP ' + r.status, category: '' };
   } catch (e) {
-    return { verdict: 'review', reason: 'فحص: ' + String((e && e.message) || e).slice(0, 120), category: '' };
+    return { verdict: 'review', reason: 'فحص: ' + String((e && e.message) || e).slice(0, 80), category: '' };
   }
 }
 
@@ -430,6 +424,20 @@ export async function handleApi(request, env, url, ctx) {
     ]);
     await dropRelease(env, 'v-' + id);
     return json({ ok: true });
+  }
+
+  if (path === '/modping' && m === 'GET') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 8000);
+    let out;
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + env.GEMINI_KEY, { signal: ac.signal });
+      out = { status: r.status, body: (await r.text()).slice(0, 160) };
+    } catch (e) { out = { err: String((e && e.message) || e) }; }
+    clearTimeout(tm);
+    return json(out);
   }
 
   // ---------- reports / admin ----------
