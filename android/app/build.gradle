@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ai.maytark.plus'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "ai.maytark.plus"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("PLUS_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("PLUS_STORE_PASS")
+                keyAlias System.getenv("PLUS_KEY_ALIAS") ?: "plus"
+                keyPassword System.getenv("PLUS_KEY_PASS") ?: System.getenv("PLUS_STORE_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def ks = System.getenv("PLUS_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

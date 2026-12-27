@@ -1435,6 +1435,22 @@ function openCnMenu(uid) {
   }));
 }
 
+// رجوع التطبيق (APK): يقفل الشيت المفتوح، وبعدين يرجع للفيد، وبعدها false يعنى اخرج
+window.plusBack = function () {
+  try {
+    const wraps = [...document.querySelectorAll('.sheetWrap')].filter((w) => !w.hidden);
+    if (wraps.length) {
+      const w = wraps[wraps.length - 1];
+      const x = w.querySelector('.cmX, .sheetX, [data-close]');
+      if (x) { x.click(); return true; }
+      w.hidden = true;
+      return true;
+    }
+    if (S && S.view && S.view !== 'feed') { go('feed'); return true; }
+  } catch (e) {}
+  return false;
+};
+
 async function openProfile(handle) {
   if (!handle) return;
   if (S.view !== 'profile') {

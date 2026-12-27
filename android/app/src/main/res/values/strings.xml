@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بلس</string>
+    <string name="offline_title">مش قادر أوصل لبلس</string>
+    <string name="offline_body">اتأكد من الإنترنت وجرّب تاني.</string>
+    <string name="retry">جرّب تاني</string>
+</resources>
