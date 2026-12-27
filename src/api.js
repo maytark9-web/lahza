@@ -25,6 +25,7 @@ const dbOn = (env) => !!(env && env.DB);
 const rowToUser = (r) => (r ? {
   id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
   hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
+  phone: r.phone, email: r.email,
 } : null);
 
 async function userById(env, uid) {
@@ -36,6 +37,50 @@ async function userById(env, uid) {
     } catch (e) {}
   }
   return await kv.get(env, 'u:' + uid);
+}
+
+const phoneKey = (v) => {
+  let d = String(v || '').replace(/[^0-9]/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('20') && d.length === 12) d = '0' + d.slice(2);
+  return d;
+};
+const isPhone = (v) => /^[+0-9][0-9\s-]{6,18}$/.test(String(v || '').trim());
+const isEmail = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(v || '').trim());
+
+async function userByEmail(env, email) {
+  if (!dbOn(env)) return null;
+  try {
+    const r = await env.DB.prepare('SELECT * FROM users WHERE lower(email)=?').bind(String(email).toLowerCase().trim()).first();
+    return rowToUser(r);
+  } catch (e) { return null; }
+}
+
+async function userByPhone(env, phone) {
+  if (!dbOn(env)) return null;
+  try {
+    const r = await env.DB.prepare('SELECT * FROM users WHERE phone=?').bind(phoneKey(phone)).first();
+    return rowToUser(r);
+  } catch (e) { return null; }
+}
+
+// الدخول بالرقم أو البريد أو اسم المستخدم
+async function userByIdentifier(env, ident) {
+  const v = String(ident || '').trim();
+  if (!v) return null;
+  if (isEmail(v)) return (await userByEmail(env, v)) || null;
+  if (isPhone(v)) return (await userByPhone(env, v)) || null;
+  return await userByHandle(env, v.toLowerCase());
+}
+
+async function makeHandle(env, base) {
+  const seed = String(base || 'plus').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 12) || 'plus';
+  for (let i = 0; i < 40; i++) {
+    const cand = (seed + (i ? String(1000 + Math.floor(Math.random() * 9000)) : '')).slice(0, 20);
+    if (cand.length < 3) continue;
+    if (!(await userByHandle(env, cand))) return cand;
+  }
+  return 'u' + Math.random().toString(36).slice(2, 12);
 }
 
 async function userByHandle(env, handle) {
@@ -55,13 +100,15 @@ async function saveUser(env, u) {
   if (dbOn(env)) {
     try {
       await env.DB.prepare(
-        `INSERT INTO users (id,handle,name,salt,pass,bio,av,hue,created,fc,bm,dg,banned,warns)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        `INSERT INTO users (id,handle,name,salt,pass,bio,av,hue,created,fc,bm,dg,banned,warns,phone,email)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET handle=excluded.handle, name=excluded.name, salt=excluded.salt,
            pass=excluded.pass, bio=excluded.bio, av=excluded.av, hue=excluded.hue, created=excluded.created,
-           fc=excluded.fc, bm=excluded.bm, dg=excluded.dg, banned=excluded.banned, warns=excluded.warns`
+           fc=excluded.fc, bm=excluded.bm, dg=excluded.dg, banned=excluded.banned, warns=excluded.warns,
+           phone=excluded.phone, email=excluded.email`
       ).bind(u.id, u.h, u.n || '', u.s || '', u.p || '', u.bio || '', u.av || '', u.hue || 0, u.c || 0,
-        u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0).run();
+        u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0,
+        u.phone || null, u.email || null).run();
       return 'd1';
     } catch (e) {}
   }
@@ -298,17 +345,29 @@ export async function handleApi(request, env, url, ctx) {
   if (path === '/signup' && m === 'POST') {
     if (limited('su:' + ipOf(request), 5, 3600e3)) return tooMany();
     const b = await request.json().catch(() => ({}));
-    const handle = String(b.handle || '').toLowerCase().trim();
-    const name = clean(b.name, 40) || handle;
+    const rawHandle = String(b.handle || '').toLowerCase().trim();
+    const name = clean(b.name, 40) || rawHandle || 'مستخدم';
     const pass = String(b.pass || '');
-    if (!HANDLE_RE.test(handle)) return bad('اسم المستخدم لازم يكون 3–20 حرف إنجليزي أو رقم أو _ .');
-    if (pass.length < 6) return bad('الباسورد لازم 6 حروف على الأقل.');
-    if (await userByHandle(env, handle)) return bad('اسم المستخدم ده محجوز، جرّب غيره.');
+    const phoneIn = isPhone(b.phone) ? phoneKey(b.phone) : '';
+    const emailIn = isEmail(b.email) ? String(b.email).toLowerCase().trim() : '';
+    if (b.phone && !phoneIn) return bad('رقم الموبايل مش مظبوط.');
+    if (b.email && !emailIn) return bad('البريد الإلكتروني مش مظبوط.');
+    if (!phoneIn && !emailIn && !rawHandle) return bad('اكتب رقم الموبايل أو البريد الإلكتروني.');
+    if (phoneIn && (await userByPhone(env, phoneIn))) return bad('الرقم ده متسجل قبل كده، جرّب تدخل بيه.');
+    if (emailIn && (await userByEmail(env, emailIn))) return bad('البريد ده متسجل قبل كده، جرّب تدخل بيه.');
+    let handle = rawHandle;
+    if (handle) {
+      if (!HANDLE_RE.test(handle)) return bad('اسم المستخدم لازم يكون 3–20 حرف إنجليزي أو رقم أو _ .');
+      if (await userByHandle(env, handle)) return bad('اسم المستخدم ده محجوز، جرّب غيره.');
+    } else {
+      handle = await makeHandle(env, emailIn ? emailIn.split('@')[0] : 'plus');
+    }
     const id = rid(10);
     const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
     const u = {
       id, h: handle, n: name, s: salt, p: await hashPass(pass, salt),
       bio: '', c: now(), hue: Math.floor(Math.random() * 360),
+      phone: phoneIn || null, email: emailIn || null,
     };
     await saveUser(env, u);
     if (!(await env.KV.get('admin'))) await env.KV.put('admin', id);
@@ -319,8 +378,8 @@ export async function handleApi(request, env, url, ctx) {
   if (path === '/login' && m === 'POST') {
     if (limited('li:' + ipOf(request), 15, 600e3)) return tooMany();
     const b = await request.json().catch(() => ({}));
-    const handle = String(b.handle || '').toLowerCase().trim();
-    const u = await userByHandle(env, handle);
+    const ident = String(b.id || b.handle || '').trim();
+    const u = await userByIdentifier(env, ident);
     // نفس الرسالة في الحالتين: ما نعرفش الغريب إذا الاسم موجود ولا لأ
     if (!u) return bad('الاسم أو الباسورد غلط.', 401);
     if ((await hashPass(String(b.pass || ''), u.s)) !== u.p) return bad('الاسم أو الباسورد غلط.', 401);

@@ -243,19 +243,25 @@ function onAuthMode(e) {
   S.authMode = b.dataset.mode;
   $$('#authSeg button').forEach((x) => x.classList.toggle('on', x === b));
   $('#fldName').hidden = S.authMode !== 'up';
+  const lab = document.querySelector('label.fld span[data-i18n="auth.ident"], label.fld span[data-i18n="auth.handle"]');
+  if (lab) { lab.setAttribute('data-i18n', S.authMode === 'up' ? 'auth.ident' : 'auth.ident'); lab.textContent = t('auth.ident'); }
   $('#aGo').textContent = S.authMode === 'up' ? t('auth.doSignup') : t('auth.doLogin');
   $('#aPass').autocomplete = S.authMode === 'up' ? 'new-password' : 'current-password';
   $('#aErr').textContent = '';
 }
 async function doAuth() {
-  const handle = $('#aHandle').value.trim().toLowerCase();
+  const ident = $('#aHandle').value.trim();
   const pass = $('#aPass').value;
   const name = $('#aName').value.trim();
   $('#aErr').textContent = '';
-  if (!handle || !pass) return ($('#aErr').textContent = t('auth.need'));
+  if (!ident || !pass) return ($('#aErr').textContent = t('auth.need'));
   $('#aGo').disabled = true;
   try {
-    const body = S.authMode === 'up' ? { handle, pass, name } : { handle, pass };
+    const isMail = /@/.test(ident);
+    const isNum = /^[+0-9][0-9\s-]{6,18}$/.test(ident);
+    const body = S.authMode === 'up'
+      ? { pass, name, ...(isMail ? { email: ident } : isNum ? { phone: ident } : { handle: ident.toLowerCase() }) }
+      : { id: ident, pass };
     const r = await api('/api/' + (S.authMode === 'up' ? 'signup' : 'login'), { method: 'POST', body: JSON.stringify(body) });
     $('#auth').hidden = true;
     enter(r.user, []);
