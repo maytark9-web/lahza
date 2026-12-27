@@ -386,6 +386,7 @@ export async function handleApi(request, env, url, ctx) {
     // نفس الرسالة في الحالتين: ما نعرفش الغريب إذا الاسم موجود ولا لأ
     if (!u) return bad('الاسم أو الباسورد غلط.', 401);
     if ((await hashPass(String(b.pass || ''), u.s)) !== u.p) return bad('الاسم أو الباسورد غلط.', 401);
+    if (u.banned) return bad('الحساب ده موقوف. كلّم إدارة بلس.', 403);
     const sid = await makeSession(env, u.id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
   }
@@ -967,6 +968,58 @@ export async function handleApi(request, env, url, ctx) {
     await bump(me.id, other, { handle: u.h, name: u.n }, false);
     await bump(other, me.id, { handle: me.h, name: me.n }, true);
     return json({ message: msg });
+  }
+
+  // ---------- الإنذارات والمراجعة الدورية ----------
+  if (path === '/admin/warn' && m === 'POST') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    const b = await request.json().catch(() => ({}));
+    const target = await userById(env, String(b.uid || ''));
+    if (!target) return bad('المستخدم مش موجود.', 404);
+    const reason = clean(b.reason, 200) || 'محتوى مخالف';
+    await env.DB.prepare('INSERT INTO warnings (id,uid,reason,by_uid,created) VALUES (?,?,?,?,?)')
+      .bind(rid(8), target.id, reason, me.id, now()).run();
+    target.warns = (Number(target.warns) || 0) + 1;
+    const banned = target.warns >= 3;
+    if (banned) target.banned = 1;
+    await saveUser(env, target);
+    if (target.warns < 3) {
+      await pushNotif(env, target.id, {
+        type: 'warn',
+        from: { uid: me.id, handle: me.h, name: 'إدارة بلس' },
+        text: 'إنذار ' + target.warns + ' من 3: ' + reason + '. لو اتكرر، الحساب ورقم التسجيل هيتمنعوا من المنصة.',
+      });
+    }
+    return json({ ok: true, warns: target.warns, banned });
+  }
+
+  if (path === '/admin/sweep' && m === 'POST') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!dbOn(env)) return bad('قاعدة البيانات مش متاحة.');
+    const since = now() - 1000 * 60 * 60 * 24;
+    const rows = await env.DB.prepare('SELECT id, uid, cap FROM videos WHERE created >= ? ORDER BY created DESC LIMIT 40').bind(since).all();
+    const out = { checked: 0, flagged: 0, warned: 0, banned: 0, items: [] };
+    for (const v of (rows.results || [])) {
+      const done = await env.DB.prepare('SELECT vid FROM sweeps WHERE vid=?').bind(v.id).first();
+      if (done) continue;
+      out.checked++;
+      const mod = await moderate(env, v.cap || '', '');
+      await env.DB.prepare('INSERT OR REPLACE INTO sweeps (vid,verdict,reason,created) VALUES (?,?,?,?)')
+        .bind(v.id, mod.verdict, mod.reason || '', now()).run();
+      if (mod.verdict !== 'block') continue;
+      out.flagged++;
+      const target = await userById(env, v.uid);
+      if (!target) continue;
+      await env.DB.prepare('INSERT INTO warnings (id,uid,reason,by_uid,created) VALUES (?,?,?,?,?)')
+        .bind(rid(8), target.id, mod.reason || 'محتوى مخالف', me.id, now()).run();
+      target.warns = (Number(target.warns) || 0) + 1;
+      if (target.warns >= 3) { target.banned = 1; out.banned++; } else out.warned++;
+      await saveUser(env, target);
+      out.items.push({ vid: v.id, handle: target.h, warns: target.warns, reason: mod.reason });
+    }
+    return json(out);
   }
 
   // ---------- الإعلانات ----------
