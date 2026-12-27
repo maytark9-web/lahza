@@ -58,16 +58,18 @@ function defaultSex(name, handle) {
   if (inSet(NAMES_F)) return 'f';
   if (inSet(NAMES_M)) return 'm';
   if (h) {
-    const hl = h.toLowerCase().replace(/[._\d]/g, '');
+    const hl = h.toLowerCase().split(/[._\d]+/)[0];
     if (inSet(NAMES_F) || /^(mariam|maryam|sara|sarah|nour|nora|hoda|mona|dina|rana|salma|yasmin|heba|shaimaa|esraa|aya|malak|jana|habiba|farida|nesma|reem|rowan|mai|may|hania|hanan|amira|eman|omnia|nesreen|shrouk|bosy|basma|aya|nada|neda|ghada|rehab|soha|menna|marwa|nourhan|sherouk|toqa|tasneem|hager|hajar|rokaya|rawan|raghad|shahd|lujain|dana|leena|lena|joud|nada|nour)$/.test(hl)) return 'f';
   }
-  if (/[ةه]$/.test(first)) return 'f';
+  const whole = String(name || '').trim();
+  if (!/\s/.test(whole) && /[ةه]$/.test(whole)) return 'f';
   if (/^(عبد|ابو|أبو)/.test(first)) return 'm';
-  return 'm';
+  return 'n';
 }
 function face(name, handle) {
   const s = defaultSex(name, handle);
-  return `<img class="dFace" src="/av-${s === 'f' ? 'f' : 'm'}.jpg" alt="">`;
+  const k = s === 'f' ? 'f' : s === 'm' ? 'm' : 'n';
+  return `<img class="dFace" src="/av-${k}.jpg" alt="">`;
 }
 
 function avBadge(b) { return b ? `<span class="avBadge ab-${b}" title="${b === 'gold' ? 'حساب رسمي' : 'موثّق'}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''; }
