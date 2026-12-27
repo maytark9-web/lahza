@@ -1091,6 +1091,13 @@ async function openSettings() {
     <p class="fine">أي تعليق فيه كلمة من دول مش هيظهر على فيديوهاتك.</p>
     <label class="fld"><span>كلمات مفصولة بفاصلة</span><input id="setKw" value="${escapeHtml(kws.join(', '))}" placeholder="مثال: كلمة, كلمة"></label>
 
+    <h2 class="setH">كلمة السر</h2>
+    <label class="fld"><span>الباسورد الحالي</span><input id="setPwCur" type="password" autocomplete="current-password"></label>
+    <label class="fld"><span>الباسورد الجديد</span><input id="setPwNew" type="password" autocomplete="new-password" placeholder="٦ حروف على الأقل"></label>
+    <label class="fld"><span>تأكيد الباسورد الجديد</span><input id="setPwNew2" type="password" autocomplete="new-password"></label>
+    <p class="fine" id="setPwMsg" hidden></p>
+    <div class="chips"><button id="setPwGo">غيّر الباسورد</button></div>
+
     <h2 class="setH">بياناتك</h2>
     <div class="chips"><button id="setExport">حمّل بياناتك</button></div>
 
@@ -1135,6 +1142,21 @@ async function openSettings() {
     const r = await save(isMail ? { email: v, phone: '' } : { phone: v, email: '' });
     const msg = $('#setIdentMsg');
     if (r) { msg.hidden = false; msg.textContent = v ? 'اتحفظ. تقدر تدخل بيه من دلوقتي.' : 'اتشال.'; }
+  });
+  $('#setPwGo').addEventListener('click', async () => {
+    const cur = $('#setPwCur').value;
+    const nx = $('#setPwNew').value;
+    const nx2 = $('#setPwNew2').value;
+    const msg = $('#setPwMsg');
+    msg.hidden = false;
+    if (!cur) { msg.textContent = 'اكتب الباسورد الحالي.'; return; }
+    if (nx.length < 6) { msg.textContent = 'الباسورد الجديد لازم 6 حروف على الأقل.'; return; }
+    if (nx !== nx2) { msg.textContent = 'الباسورد الجديد والتأكيد مش زي بعض.'; return; }
+    try {
+      await api('/api/password', { method: 'POST', body: JSON.stringify({ current: cur, next: nx }) });
+      msg.textContent = 'اتغيّر. باقي الأجهزة اللي داخلة هتفضل داخلة زي ما هي.';
+      $('#setPwCur').value = ''; $('#setPwNew').value = ''; $('#setPwNew2').value = '';
+    } catch (e) { msg.textContent = e.message; }
   });
   $('#setPhoto').addEventListener('click', () => $('#pAvaFile').click());
   $('#setExport').addEventListener('click', async () => {

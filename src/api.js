@@ -66,9 +66,20 @@ async function userByPhone(env, phone) {
 }
 
 // الدخول بالرقم أو البريد أو اسم المستخدم
+// جدول identifiers بيسمح لأكتر من رقم/بريد يدخلوا على نفس الحساب
 async function userByIdentifier(env, ident) {
   const v = String(ident || '').trim();
   if (!v) return null;
+  const key = isEmail(v) ? String(v).toLowerCase() : isPhone(v) ? phoneKey(v) : '';
+  if (key && dbOn(env)) {
+    try {
+      const r = await env.DB.prepare('SELECT uid FROM identifiers WHERE ident=?').bind(key).first();
+      if (r && r.uid) {
+        const u = await userById(env, r.uid);
+        if (u) return u;
+      }
+    } catch (e) {}
+  }
   if (isEmail(v)) return (await userByEmail(env, v)) || null;
   if (isPhone(v)) return (await userByPhone(env, v)) || null;
   return await userByHandle(env, v.toLowerCase());
@@ -373,6 +384,12 @@ export async function handleApi(request, env, url, ctx) {
       phone: phoneIn || null, email: emailIn || null,
     };
     await saveUser(env, u);
+    if (dbOn(env)) {
+      try {
+        if (phoneIn) await env.DB.prepare('INSERT OR REPLACE INTO identifiers (ident,kind,uid,created) VALUES (?,?,?,?)').bind(phoneIn, 'phone', id, now()).run();
+        if (emailIn) await env.DB.prepare('INSERT OR REPLACE INTO identifiers (ident,kind,uid,created) VALUES (?,?,?,?)').bind(emailIn, 'email', id, now()).run();
+      } catch (e) {}
+    }
     if (!(await env.KV.get('admin'))) await env.KV.put('admin', id);
     const sid = await makeSession(env, id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
@@ -1055,6 +1072,20 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   // ---------- الإعدادات ----------
+  if (path === '/password' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const cur = String(b.current || '');
+    const next = String(b.next || '');
+    if (!cur) return bad('اكتب الباسورد الحالي.');
+    if (next.length < 6) return bad('الباسورد الجديد لازم 6 حروف على الأقل.');
+    if ((await hashPass(cur, me.s)) !== me.p) return bad('الباسورد الحالي غلط.');
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    me.s = salt;
+    me.p = await hashPass(next, salt);
+    await saveUser(env, me);
+    return json({ ok: true });
+  }
+
   if (path === '/settings' && m === 'GET') {
     return json({
       priv: !!me.priv,
@@ -1102,6 +1133,14 @@ export async function handleApi(request, env, url, ctx) {
         if (other && other.id !== me.id) return bad('الرقم ده متسجل على حساب تاني.');
       }
       me.phone = ph || null;
+      if (ph && dbOn(env)) {
+        try {
+          const own = await env.DB.prepare('SELECT uid FROM identifiers WHERE ident=?').bind(ph).first();
+          if (!own || own.uid === me.id) {
+            await env.DB.prepare('INSERT OR REPLACE INTO identifiers (ident,kind,uid,created) VALUES (?,?,?,?)').bind(ph, 'phone', me.id, now()).run();
+          }
+        } catch (e) {}
+      }
     }
     if (b.email !== undefined) {
       const em = isEmail(b.email) ? String(b.email).toLowerCase().trim() : '';
@@ -1111,6 +1150,14 @@ export async function handleApi(request, env, url, ctx) {
         if (other && other.id !== me.id) return bad('البريد ده متسجل على حساب تاني.');
       }
       me.email = em || null;
+      if (em && dbOn(env)) {
+        try {
+          const own = await env.DB.prepare('SELECT uid FROM identifiers WHERE ident=?').bind(em).first();
+          if (!own || own.uid === me.id) {
+            await env.DB.prepare('INSERT OR REPLACE INTO identifiers (ident,kind,uid,created) VALUES (?,?,?,?)').bind(em, 'email', me.id, now()).run();
+          }
+        } catch (e) {}
+      }
     }
     if (b.priv !== undefined) me.priv = b.priv ? 1 : 0;
     if (b.cmt !== undefined) me.cmt_who = ['all', 'followers', 'off'].includes(b.cmt) ? b.cmt : 'all';
