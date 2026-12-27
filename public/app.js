@@ -129,6 +129,12 @@ const S = {
   $('#cmReplyX').addEventListener('click', () => setReply(null));
   $('#cmClose').addEventListener('click', () => { $('#comments').hidden = true; });
   $('#pAvaFile').addEventListener('change', onAvatarPick);
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) {
+      $$('.item.isFs').forEach((x) => x.classList.remove('isFs'));
+      if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch {} }
+    }
+  });
   $('#cClose').addEventListener('click', closeComposer);
   $('#cChoose').addEventListener('click', () => $('#cFile').click());
   $('#cRecord').addEventListener('click', openRecorder);
@@ -350,6 +356,8 @@ function itemEl(v, i) {
   if (v.w && v.h && v.w > v.h) el.classList.add('wide');
   if (v.duet) el.classList.add('duetItem');
   const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
+  const chipList = (v.sl && v.sl.length ? v.sl : (v.tags || []).slice(0, 2)).slice(0, 5);
+  const chips = chipList.map((q) => `<button class="chipSearch" data-search="${escapeHtml(q)}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>${t('feed.searchChip')} ${escapeHtml(q)}</button>`).join('');
   el.innerHTML = `
     <div class="poster" style="background-image:url('/poster/${v.id}')"></div>
     ${v.duet ? `<div class="duetTop"><video playsinline muted loop preload="auto" src="/media/${v.duet.id}"></video><span class="duetBy">${v.duet.kind === 'stitch' ? t('duet.stitchTag') : t('duet.tag')} @${escapeHtml(v.duet.handle || '')}</span></div>` : ''}
@@ -366,6 +374,9 @@ function itemEl(v, i) {
       <button class="act" data-act="more" aria-label="المزيد">
         <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="#fff" stroke="none"/></svg></button>
     </div>
+    ${chips ? `<div class="chips">${chips}</div>` : ''}
+    <button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>
     <div class="meta">
       <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
       <p class="cap">${escapeHtml(v.cap)}</p>
@@ -399,6 +410,9 @@ function onItemClick(e, v, el) {
   if (tag) { openTag(tag.dataset.tag); return; }
   const snd = e.target.closest('[data-snd]');
   if (snd) { openSound(snd.dataset.snd); return; }
+  const chip = e.target.closest('[data-search]');
+  if (chip) { openSearch(chip.dataset.search); return; }
+  if (e.target.closest('[data-act="fs"]')) { toggleFullscreen(el); return; }
   if (e.target.closest('.bar')) { seekFromEvent(el, e); return; }
   if (act) {
     const a = act.dataset.act;
@@ -420,6 +434,30 @@ function onItemClick(e, v, el) {
   lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
   const vid = el.querySelector('video');
   if (vid) togglePlay(el, vid);
+}
+
+function openSearch(q) {
+  go('discover');
+  $('#q').value = q;
+  runSearch(q);
+}
+
+async function toggleFullscreen(el) {
+  const vid = el.querySelector('video');
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    if (el.requestFullscreen) {
+      await el.requestFullscreen({ navigationUI: 'hide' });
+      const item = (S.items || []).find((x) => x.id === el.dataset.id);
+      if (item && item.w && item.h && item.w > item.h && screen.orientation && screen.orientation.lock) {
+        try { await screen.orientation.lock('landscape'); } catch {}
+      }
+      el.classList.add('isFs');
+      return;
+    }
+    if (vid && vid.webkitEnterFullscreen) { vid.webkitEnterFullscreen(); return; }
+  } catch (e) {}
+  toast(t('feed.fsNo'));
 }
 
 function togglePlay(el, vid) {
@@ -1615,6 +1653,7 @@ async function publish() {
       method: 'POST',
       body: JSON.stringify({
         caption: $('#cCap').value,
+        labels: ($('#cLabels') && $('#cLabels').value) || '',
         trim: S.edit.trim,
         speed: S.edit.speed,
         filter: S.edit.filter,

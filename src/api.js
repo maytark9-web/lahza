@@ -66,8 +66,11 @@ function pubVideo(v, me, follows, likedSet) {
     name: v.name,
     cap: v.cap || '',
     tags: v.tags || [],
+    sl: v.sl || [],
     c: v.c,
     d: v.d || 0,
+    w: v.w || 0,
+    h: v.h || 0,
     likes: (v.lk || []).length,
     saves: (v.sv || []).length,
     comments: v.cmc || 0,
@@ -441,6 +444,10 @@ export async function handleApi(request, env, url, ctx) {
     if (!p.file) return bad('الفيديو ما اترفعش كامل.');
     const b = await request.json().catch(() => ({}));
     const cap = clean(b.caption, 300);
+    const labels = (Array.isArray(b.labels) ? b.labels : String(b.labels || '').split(','))
+      .map((x) => clean(String(x || ''), 40))
+      .filter(Boolean)
+      .slice(0, 5);
     const trim = Array.isArray(b.trim) && b.trim.length === 2
       ? [Math.max(0, Number(b.trim[0]) || 0), Math.min(p.d || 999, Number(b.trim[1]) || (p.d || 0))]
       : null;
@@ -462,7 +469,7 @@ export async function handleApi(request, env, url, ctx) {
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
       cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
-      trim, speed, filter, overlay, sound, duet,
+      trim, speed, filter, overlay, sound, duet, sl: labels,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);
@@ -784,7 +791,7 @@ export async function handleApi(request, env, url, ctx) {
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
     const blocked = new Set((await kv.get(env, 'blk:' + me.id)) || []);
     const videos = docs
-      .filter((v) => !v.hidden && !blocked.has(v.uid) && ((v.cap || '').toLowerCase().includes(q) || (v.tags || []).some((x) => x.includes(q)) || (v.handle || '').includes(q)))
+      .filter((v) => !v.hidden && !blocked.has(v.uid) && ((v.cap || '').toLowerCase().includes(q) || (v.tags || []).some((x) => x.includes(q)) || (v.sl || []).some((x) => x.toLowerCase().includes(q)) || (v.handle || '').includes(q)))
       .slice(0, 30)
       .map((v) => pubVideo(v, me, fg, lk));
     const sids = (await kv.get(env, 'snds')) || [];

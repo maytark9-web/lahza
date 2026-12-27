@@ -2,6 +2,11 @@
 export const L = {
   ar: {
     'feed.save': 'حفظ',
+    'feed.fullscreen': 'شاشة كاملة',
+    'feed.searchChip': 'ابحث عن',
+    'feed.fsNo': 'المتصفح ده مش بيدعم الشاشة الكاملة',
+    'composer.labels': 'كلمات البحث (اختياري)',
+    'composer.labelsPh': 'مثال: قبعة سوداء، تيشيرت جرافيك — افصل بفاصلة',
     'comments.creator': 'صاحب الفيديو',
     'comments.dislike': 'عدم إعجاب',
     'comments.now': 'الآن',
@@ -155,6 +160,11 @@ export const L = {
   },
   en: {
     'feed.save': 'Save',
+    'feed.fullscreen': 'Fullscreen',
+    'feed.searchChip': 'Search for',
+    'feed.fsNo': 'This browser does not support fullscreen',
+    'composer.labels': 'Search words (optional)',
+    'composer.labelsPh': 'e.g. black hat, graphic tee — separate with commas',
     'comments.creator': 'Creator',
     'comments.dislike': 'Dislike',
     'comments.now': 'now',
