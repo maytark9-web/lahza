@@ -394,3 +394,6 @@ h2{font-size:17px}
 .dFace{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .dFaceWrap{display:block;width:100%;height:100%}
 .dFaceWrap .dFace{border-radius:0}
+
+/* ---------- تنبيه داخل شاشة النشر ---------- */
+.cDaily{background:rgba(255,0,4,.10);border:1px solid rgba(255,0,4,.35);color:#ffd9da;border-radius:14px;padding:12px 14px;margin:10px 0 4px;font-size:13px;line-height:1.6}

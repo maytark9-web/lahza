@@ -32,6 +32,23 @@ function harden(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
+// رسائل الأخطاء اللي المستخدم يشوفها. أي خطأ من التخزين أو الشبكة بيتحوّل لكلام عربي
+// بدل ما تطلع رسالة Cloudflare الخام في واجهة التطبيق.
+function friendly(raw) {
+  const m = String(raw || '');
+  if (/KV put\(\) limit exceeded|KV PUT failed|limit exceeded for the day/i.test(m)) {
+    return {
+      status: 503,
+      code: 'DAILY_LIMIT',
+      error: 'خلص الحد اليومي للكتابة على المنصة. الحد بيرجع الساعة ٢ بالليل بتوقيت القاهرة، وكل اللي كتبته محفوظ وهتقدر تكمّل بعد كده.',
+    };
+  }
+  if (/KV (get|put)|storage|database|network|fetch failed|ECONN|timeout|timed out/i.test(m)) {
+    return { status: 503, code: 'STORAGE', error: 'في مشكلة مؤقتة في الاتصال بالمنصة. جرّب تاني بعد شوية، اللي كتبته محفوظ.' };
+  }
+  return { status: 500, code: 'GENERIC', error: 'حصلت مشكلة مؤقتة. جرّب تاني.' };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -79,8 +96,10 @@ export default {
       }
       return harden(res);
     } catch (e) {
-      return harden(new Response(JSON.stringify({ error: String((e && e.message) || e) }), {
-        status: 500,
+      const raw = String((e && e.message) || e);
+      const f = friendly(raw);
+      return harden(new Response(JSON.stringify({ error: f.error, code: f.code }), {
+        status: f.status,
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       }));
     }

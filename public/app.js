@@ -15,7 +15,12 @@ async function api(path, opts = {}) {
   });
   if (r.status === 401) { showAuth(); throw new Error('unauth'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || t('err.generic'));
+  if (!r.ok) {
+    const e = new Error(data.error || t('err.generic'));
+    e.code = data.code || '';
+    e.status = r.status;
+    throw e;
+  }
   return data;
 }
 
@@ -1669,6 +1674,7 @@ async function focusVideo(id) {
 /* ---------- upload ---------- */
 function openComposer() {
   $('#composer').hidden = false;
+  clearComposerNote();
   $('#cMusic').checked = false;
   $('#cGo').disabled = true;
   $('#cPick').hidden = false;
@@ -1946,6 +1952,19 @@ function put(url, blob, type, onProgress) {
     x.send(blob);
   });
 }
+function showComposerNote(msg) {
+  const n = $('#cDaily');
+  if (!n) { toast(msg); return; }
+  n.textContent = msg;
+  n.hidden = false;
+  n.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function clearComposerNote() {
+  const n = $('#cDaily');
+  if (n) { n.hidden = true; n.textContent = ''; }
+}
+
 function safeErr(x) { try { return JSON.parse(x.responseText).error || t('err.upload'); } catch { return t('err.upload'); } }
 
 async function publish() {
@@ -2030,7 +2049,8 @@ async function publish() {
     S.view = 'feed';
     go('profile');
   } catch (e) {
-    toast(e.message);
+    if (e.code === 'DAILY_LIMIT' || e.code === 'STORAGE') showComposerNote(e.message);
+    else toast(e.message);
   } finally {
     btn.disabled = false;
     prog.hidden = true;
