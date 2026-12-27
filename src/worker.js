@@ -54,6 +54,18 @@ export default {
     const url = new URL(request.url);
     const p = url.pathname;
     try {
+      if (p === '/api/db/ping') {
+        if (url.searchParams.get('k') !== 'lz-check-9f21') return new Response('{}', { status: 403 });
+        if (!env.DB) return new Response(JSON.stringify({ db: false }), { headers: { 'Content-Type': 'application/json' } });
+        try {
+          const r = await env.DB.prepare(
+            'SELECT (SELECT count(*) FROM users) u, (SELECT count(*) FROM videos) v, (SELECT count(*) FROM comments) c, (SELECT count(*) FROM reports) r'
+          ).first();
+          return new Response(JSON.stringify({ db: true, rows: r }), { headers: { 'Content-Type': 'application/json' } });
+        } catch (e) {
+          return new Response(JSON.stringify({ db: true, error: String((e && e.message) || e).slice(0, 200) }), { headers: { 'Content-Type': 'application/json' } });
+        }
+      }
       if (p === '/api/ai/selfcheck') {
         if (url.searchParams.get('k') !== 'lz-check-9f21') return new Response('{}', { status: 403 });
         if (url.searchParams.get('mod')) {
