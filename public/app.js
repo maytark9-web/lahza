@@ -47,6 +47,7 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
   inbox: '<svg viewBox="0 0 24 24"><path d="M3.5 12.5 6 5.5h12l2.5 7v6.5h-17z"/><path d="M3.5 12.5h4l1.2 2.2h6.6l1.2-2.2h4"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2L5.5 20.5v-16a1 1 0 0 1 1-1Z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/></svg>',
   cmt: '<svg viewBox="0 0 24 24"><path d="M21 11.6c0 4.2-4 7.6-9 7.6-1 0-2-.1-2.9-.4L4 21l1.2-3.6C3.8 16 3 13.9 3 11.6 3 7.4 7 4 12 4s9 3.4 9 7.6Z"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.7 10.1c-.7.3-.7 1.3 0 1.6l6.3 2.3 2.3 6.3c.3.7 1.3.7 1.6 0L20.5 3.5Z"/><path d="m10 14 4.5-4.5"/></svg>',
@@ -88,6 +89,7 @@ const S = {
   list: [],
   following: new Set(),
   likes: new Set(),
+  saved: new Set(load('lz:saved', [])),
   history: load('lz:hist', []),
   muted: load('lz:muted', 1) !== 0,
   queue: [],
@@ -205,6 +207,7 @@ async function enter(user, following) {
   go('feed');
   await loadFeed();
   refreshBadge();
+  refreshSaved();
   clearInterval(S.badgeTimer);
   S.badgeTimer = setInterval(refreshBadge, 45000);
   const qv = new URLSearchParams(location.search).get('v');
@@ -301,6 +304,8 @@ function itemEl(v, i) {
         ${ICON.heart}<span>${fmt(v.likes)}</span></button>
       <button class="act" data-act="cmt" aria-label="تعليقات">
         ${ICON.cmt}<span>${fmt(v.comments)}</span></button>
+      <button class="act save${S.saved.has(v.id) ? ' saved' : ''}" data-act="save" aria-label="${t('feed.save')}">
+        ${ICON.bookmark}<span>${fmt(v.saves || 0)}</span></button>
       <button class="act" data-act="share" aria-label="مشاركة">
         ${ICON.share}<span>${t('feed.share')}</span></button>
       <button class="act" data-act="more" aria-label="المزيد">
@@ -343,6 +348,7 @@ function onItemClick(e, v, el) {
     const a = act.dataset.act;
     if (a === 'like') return toggleLike(v, el);
     if (a === 'cmt') return openComments(v);
+    if (a === 'save') return toggleSave(v, el);
     if (a === 'share') return share(v);
     if (a === 'more') return moreMenu(v);
     if (a === 'prof') return openProfile(v.handle);
@@ -370,6 +376,31 @@ function heartAt(el, x, y) {
   s.innerHTML = '<path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/>';
   el.appendChild(s);
   setTimeout(() => s.remove(), 900);
+}
+
+async function refreshSaved() {
+  try {
+    const r = await api('/api/saved');
+    S.saved = new Set(r.ids || []);
+    save('lz:saved', [...S.saved]);
+  } catch {}
+}
+
+async function toggleSave(v, el) {
+  const on = !S.saved.has(v.id);
+  try {
+    const r = await api('/api/save', { method: 'POST', body: JSON.stringify({ id: v.id, on }) });
+    if (on) S.saved.add(v.id); else S.saved.delete(v.id);
+    save('lz:saved', [...S.saved]);
+    v.saves = r.saves;
+    const b = el && el.querySelector('[data-act="save"]');
+    if (b) {
+      b.classList.toggle('saved', on);
+      const sp = b.querySelector('span');
+      if (sp) sp.textContent = fmt(r.saves);
+    }
+    toast(on ? t('feed.saved') : t('feed.unsaved'));
+  } catch (e) { toast(e.message); }
 }
 
 async function toggleLike(v, el) {
@@ -691,7 +722,7 @@ function renderAdmin(items) {
 /* ---------- share ---------- */
 async function share(v) {
   const url = location.origin + '/v/' + v.id;
-  const data = { title: 'لحظة', text: v.cap || `فيديو من @${v.handle}`, url };
+  const data = { title: 'Plus', text: v.cap || `فيديو من @${v.handle}`, url };
   if (navigator.share) {
     try { await navigator.share(data); return; } catch { }
   }
@@ -1019,21 +1050,45 @@ async function openProfile(handle) {
     });
     acts.appendChild(blk);
   }
-  const vids = r.isMe ? mergeLocal(r.videos) : r.videos;
   const g = $('#pGrid');
-  g.innerHTML = vids.map((v) => cellHtml(v)).join('');
-  $('#pEmpty').hidden = vids.length > 0;
-  bindCells(g);
-  if (r.isMe) {
+  const renderGrid = (list, deletable, emptyKey) => {
+    g.innerHTML = list.map((v) => cellHtml(v)).join('');
+    $('#pEmpty').textContent = t(emptyKey || 'profile.empty');
+    $('#pEmpty').hidden = list.length > 0;
+    bindCells(g);
+    if (!deletable) return;
     $$('.cell', g).forEach((c) => {
-      let t;
-      c.addEventListener('pointerdown', () => { t = setTimeout(async () => {
+      let tm;
+      c.addEventListener('pointerdown', () => { tm = setTimeout(async () => {
         if (!confirm('تمسح الفيديو ده؟')) return;
         try { await api('/api/video/' + c.dataset.id, { method: 'DELETE' }); toast('اتمسح'); openProfile(handle); }
         catch (e) { toast(e.message); }
       }, 650); });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => c.addEventListener(ev, () => clearTimeout(t)));
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => c.addEventListener(ev, () => clearTimeout(tm)));
     });
+  };
+  if (r.isMe) {
+    let seg = $('#pSeg');
+    if (!seg) { seg = document.createElement('div'); seg.id = 'pSeg'; seg.className = 'pSeg'; g.parentNode.insertBefore(seg, g); }
+    seg.hidden = false;
+    seg.innerHTML = `<button data-pt="vids" class="on">${t('profile.tabVideos')}</button><button data-pt="saved">${t('profile.tabSaved')}</button>`;
+    seg.onclick = async (e) => {
+      const b = e.target.closest('[data-pt]');
+      if (!b) return;
+      $$('button', seg).forEach((x) => x.classList.toggle('on', x === b));
+      if (b.dataset.pt === 'vids') return renderGrid(mergeLocal(r.videos), true, 'profile.empty');
+      try {
+        const s2 = await api('/api/saved');
+        S.saved = new Set(s2.ids || []);
+        save('lz:saved', [...S.saved]);
+        renderGrid(s2.items || [], false, 'profile.savedEmpty');
+      } catch { renderGrid([], false, 'profile.savedEmpty'); }
+    };
+    renderGrid(mergeLocal(r.videos), true, 'profile.empty');
+  } else {
+    const seg = $('#pSeg');
+    if (seg) seg.hidden = true;
+    renderGrid(r.videos, false, 'profile.empty');
   }
 }
 
@@ -1155,7 +1210,7 @@ function openTool(tool) {
   }
 
   if (tool === 'cover') {
-    panel.innerHTML = `<label><span>حرّك واختار اللحظة</span><b id="cvV">0.0 ث</b></label>
+    panel.innerHTML = `<label><span>حرّك واختار الكادر</span><b id="cvV">0.0 ث</b></label>
       <input type="range" id="cvRange" min="0" max="${dur.toFixed(1)}" step="0.1" value="0">
       <button class="primary sm" id="cvTake">${t('tool.takeCover')}</button>`;
     const r = $('#cvRange');

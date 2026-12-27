@@ -1,4 +1,4 @@
-// لحظة — shared server helpers: KV store, auth, GitHub media storage, small utils.
+// Plus — shared server helpers: KV store, auth, GitHub media storage, small utils.
 
 const enc = new TextEncoder();
 

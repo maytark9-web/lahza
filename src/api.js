@@ -43,14 +43,16 @@ async function videoDocs(env, ids) {
     }
   }
   if (!docs.length) return [];
-  const [L, C, V] = await Promise.all([
+  const [L, C, V, S2] = await Promise.all([
     bulk(env, docs.map((d) => 'L:' + d.id)),
     bulk(env, docs.map((d) => 'C:' + d.id)),
     bulk(env, docs.map((d) => 'V:' + d.id)),
+    bulk(env, docs.map((d) => 'S:' + d.id)),
   ]);
   return docs.map((d) => ({
     ...d,
     lk: L.get('L:' + d.id) || [],
+    sv: S2.get('S:' + d.id) || [],
     cmc: C.get('C:' + d.id) || 0,
     st: V.get('V:' + d.id) || { v: 0, wm: 0, cp: 0 },
   }));
@@ -67,6 +69,7 @@ function pubVideo(v, me, follows, likedSet) {
     c: v.c,
     d: v.d || 0,
     likes: (v.lk || []).length,
+    saves: (v.sv || []).length,
     comments: v.cmc || 0,
     views: (v.st && v.st.v) || 0,
     completes: (v.st && v.st.cp) || 0,
@@ -167,6 +170,10 @@ async function followsOf(env, uid) {
   return new Set((await kv.get(env, 'fg:' + uid)) || []);
 }
 
+async function savedOf(env, uid) {
+  return new Set((await kv.get(env, 'sv:' + uid)) || []);
+}
+
 async function likedOf(env, uid) {
   // like state per user is derived from the videos in the payload; a per-user set is
   // cheap enough for the volumes here and keeps feed building to one extra read.
@@ -256,6 +263,25 @@ export async function handleApi(request, env, url, ctx) {
       await pushNotif(env, v.uid, { type: 'like', from: { uid: me.id, handle: me.h, name: me.n }, vid: id });
     }
     return json({ likes: set.size, liked: !!on });
+  }
+
+  if (path === '/save' && m === 'POST') {
+    const { id, on } = await request.json().catch(() => ({}));
+    const v = await kv.get(env, 'v:' + id);
+    if (!v) return bad('الفيديو مش موجود.', 404);
+    const set = new Set((await kv.get(env, 'S:' + id)) || []);
+    const mine = new Set((await kv.get(env, 'sv:' + me.id)) || []);
+    if (on) { set.add(me.id); mine.add(id); } else { set.delete(me.id); mine.delete(id); }
+    await Promise.all([kv.put(env, 'S:' + id, [...set]), kv.put(env, 'sv:' + me.id, [...mine])]);
+    return json({ saves: set.size, saved: !!on });
+  }
+
+  if (path === '/saved' && m === 'GET') {
+    const ids = ((await kv.get(env, 'sv:' + me.id)) || []).slice().reverse();
+    const docs = await videoDocs(env, ids.slice(0, 120));
+    const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
+    const items = docs.filter((v) => !v.hidden).map((v) => pubVideo(v, me, fg, lk));
+    return json({ ids: docs.map((v) => v.id), items });
   }
 
   if (path === '/follow' && m === 'POST') {

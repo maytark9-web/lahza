@@ -50,14 +50,14 @@ export async function serveSharePage(request, env, url) {
   const origin = url.origin;
   if (!v) {
     return new Response(
-      `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>لحظة</title>
+      `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>Plus</title>
        <body style="background:#07070B;color:#f2f2f7;font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0">
-       <div style="text-align:center"><h1>الفيديو مش موجود</h1><a href="/" style="color:#21D4A0">افتح لحظة</a></div></body></html>`,
+       <div style="text-align:center"><h1>الفيديو مش موجود</h1><a href="/" style="color:#FF0004">افتح Plus</a></div></body></html>`,
       { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
     );
   }
-  const cap = v.cap || 'فيديو على لحظة';
-  const title = `${v.name || v.handle} على لحظة`;
+  const cap = v.cap || 'فيديو على Plus';
+  const title = `${v.name || v.handle} على Plus`;
   const poster = v.posterUrl ? `${origin}/poster/${id}` : '';
   const html = `<!doctype html>
 <html lang="ar" dir="rtl"><head>
@@ -65,11 +65,13 @@ export async function serveSharePage(request, env, url) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta property="og:type" content="video.other">
+<meta property="og:site_name" content="Plus">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(cap)}">
 <meta property="og:video" content="${origin}/media/${id}">
 <meta property="og:video:type" content="video/mp4">
-${poster ? `<meta property="og:image" content="${esc(poster)}">` : ''}
+${poster ? `<meta property="og:image" content="${esc(poster)}">` : `<meta property="og:image" content="${origin}/og.png">`}
+<meta name="twitter:image" content="${poster ? esc(poster) : origin + '/og.png'}">
 <meta name="twitter:card" content="player">
 <meta name="theme-color" content="#07070B">
 <style>
@@ -82,7 +84,7 @@ ${poster ? `<meta property="og:image" content="${esc(poster)}">` : ''}
   .body{padding:14px 16px 18px}
   .who{font-weight:700;font-size:16px;margin:0 0 6px}
   .cap{margin:0;color:#c9c9d6;font-size:15px;line-height:1.6;white-space:pre-wrap}
-  .cta{display:block;text-align:center;margin-top:14px;background:linear-gradient(135deg,#7C5CFF,#21D4A0);color:#08080c;
+  .cta{display:block;text-align:center;margin-top:14px;background:linear-gradient(135deg,#FF0004,#FF3A00);color:#08080c;
        font-weight:800;text-decoration:none;padding:14px;border-radius:14px;font-size:16px}
   .brand{font-weight:800;letter-spacing:.5px;opacity:.7;font-size:14px}
 </style></head>
@@ -92,10 +94,10 @@ ${poster ? `<meta property="og:image" content="${esc(poster)}">` : ''}
     <div class="body">
       <p class="who">${esc(v.name || v.handle)} <span style="opacity:.55;font-weight:500">@${esc(v.handle)}</span></p>
       <p class="cap">${esc(cap)}</p>
-      <a class="cta" href="/">شوفه في لحظة</a>
+      <a class="cta" href="/">شوفه في Plus</a>
     </div>
   </div>
-  <div class="brand">لحظة · فيديو قصير</div>
+  <div class="brand">Plus · فيديو قصير</div>
 </body></html>`;
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' },

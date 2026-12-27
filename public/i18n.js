@@ -1,8 +1,15 @@
-// لحظة — الترجمة: عربي وإنجليزي. اللغة محفوظة في المتصفح.
+// Plus — الترجمة: عربي وإنجليزي. اللغة محفوظة في المتصفح.
 export const L = {
   ar: {
-    'app.name': 'لحظة',
-    'app.tagline': 'لحظاتك في فيديو قصير.',
+    'feed.save': 'حفظ',
+    'feed.saved': 'اتحفظ في المحفوظات',
+    'feed.unsaved': 'اتشال من المحفوظات',
+    'profile.tabVideos': 'فيديوهاتي',
+    'profile.tabSaved': 'المحفوظات',
+    'profile.savedEmpty': 'لسه مفيش محفوظات. دوس علامة الحفظ على أي فيديو.',
+    'app.name': 'Plus',
+    'app.title': 'Plus — فيديو قصير',
+    'app.tagline': 'فيديوهات قصيرة، بسيطة وسريعة.',
     'auth.login': 'تسجيل دخول',
     'auth.signup': 'حساب جديد',
     'auth.handle': 'اسم المستخدم',
@@ -11,7 +18,7 @@ export const L = {
     'auth.passHint': '٦ حروف على الأقل',
     'auth.doLogin': 'دخول',
     'auth.doSignup': 'اعمل حساب',
-    'auth.fine': 'حسابك على لحظة بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.',
+    'auth.fine': 'حسابك على Plus بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.',
     'auth.need': 'اكتب اسم المستخدم والباسورد.',
     'nav.home': 'الرئيسية',
     'nav.discover': 'اكتشف',
@@ -51,7 +58,7 @@ export const L = {
     'composer.uploading': 'بنجهّز الفيديو…',
     'tool.trim': 'قص', 'tool.cover': 'الغلاف', 'tool.text': 'نص', 'tool.speed': 'سرعة', 'tool.filter': 'فلتر', 'tool.sound': 'صوت',
     'tool.from': 'من', 'tool.to': 'لحد', 'tool.takeCover': 'خد الغلاف من هنا',
-    'tool.coverTaken': 'الغلاف اتاخد من اللحظة دي',
+    'tool.coverTaken': 'الغلاف اتاخد من الكادر ده',
     'tool.textPh': 'اكتب النص اللي على الفيديو',
     'tool.top': 'فوق', 'tool.mid': 'وسط', 'tool.bottom': 'تحت',
     'tool.noSound': 'بدون صوت',
@@ -127,6 +134,12 @@ export const L = {
     'lang.switch': 'English',
   },
   en: {
+    'feed.save': 'Save',
+    'feed.saved': 'Saved to favourites',
+    'feed.unsaved': 'Removed from favourites',
+    'profile.tabVideos': 'My videos',
+    'profile.tabSaved': 'Favourites',
+    'profile.savedEmpty': 'No favourites yet. Tap the bookmark on any video.',
     'duet.make': 'Duet',
     'duet.stitch': 'Stitch',
     'duet.report': 'Report video',
@@ -134,8 +147,9 @@ export const L = {
     'duet.stitchWith': 'Stitch with',
     'duet.tag': 'Duet',
     'duet.stitchTag': 'Stitch',
-    'app.name': 'Lahza',
-    'app.tagline': 'Your moments, in short video.',
+    'app.name': 'Plus',
+    'app.title': 'Plus — short video',
+    'app.tagline': 'Short videos, simple and fast.',
     'auth.login': 'Sign in',
     'auth.signup': 'New account',
     'auth.handle': 'Username',
@@ -274,6 +288,7 @@ export function applyLang() {
   const html = document.documentElement;
   html.lang = lang;
   html.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.title = t('app.title');
   for (const el of document.querySelectorAll('[data-i18n]')) {
     const k = el.getAttribute('data-i18n');
     el.textContent = t(k);
@@ -290,7 +305,7 @@ export function applyLang() {
 export const DOCS = {
   ar: {
     terms: { title: 'شروط الاستخدام', body: `
-<p>لحظة منصة فيديو قصير. باستخدامك للمنصة إنت موافق على الشروط دي. لو مش موافق، متستخدمش المنصة.</p>
+<p>Plus منصة فيديو قصير. باستخدامك للمنصة إنت موافق على الشروط دي. لو مش موافق، متستخدمش المنصة.</p>
 <h2>مين يقدر يستخدم</h2><p>لازم حساب باسم مستخدم وباسورد. إنت مسؤول عن أي حاجة تتنشر من حسابك.</p>
 <h2>المحتوى الممنوع</h2>
 <ul><li>أي محتوى مخالف للقانون المصري أو فيه تحريض أو تهديد أو تنمّر.</li>
@@ -318,7 +333,7 @@ export const DOCS = {
   },
   en: {
     terms: { title: 'Terms of use', body: `
-<p>Lahza is a short-video platform. By using it you agree to these terms. If you do not agree, do not use it.</p>
+<p>Plus is a short-video platform. By using it you agree to these terms. If you do not agree, do not use it.</p>
 <h2>Who can use it</h2><p>You need an account with a username and password. You are responsible for anything posted from your account.</p>
 <h2>Banned content</h2>
 <ul><li>Anything illegal under Egyptian law, or that incites, threatens or bullies.</li>

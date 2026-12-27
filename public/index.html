@@ -3,12 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>لحظة — فيديو قصير</title>
+<title>Plus — فيديو قصير</title>
 <meta name="theme-color" content="#07070B">
-<meta name="description" content="لحظة — منصة فيديو قصير: ارفع مقطعك، شوف اللي يعجبك، وتابع اللي بتحبه.">
+<meta name="description" content="Plus — منصة فيديو قصير: ارفع مقطعك، شوف اللي يعجبك، وتابع اللي بتحبه.">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Plus">
+<meta property="og:title" content="Plus — فيديو قصير">
+<meta property="og:description" content="منصة فيديو قصير: ارفع مقطعك، شوف اللي يعجبك، وتابع اللي بتحبه.">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="/og.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,13 +26,13 @@
 <body>
 
 <div id="boot" class="boot">
-  <div class="bootMark"><span>لحظة</span></div>
+  <div class="bootMark"><img src="/logo.png" alt="Plus" class="bootImg"></div>
   <div class="bootBar"><i></i></div>
 </div>
 
 <section id="auth" class="auth" hidden>
   <div class="authHead">
-    <div class="mark">لحظة</div>
+    <div class="mark"><img src="/logo.png" alt="Plus" class="markImg"></div>
     <p class="tag" data-i18n="app.tagline">لحظاتك في فيديو قصير.</p>
   </div>
   <div class="authCard">
@@ -39,7 +46,7 @@
     <p class="err" id="aErr"></p>
     <button id="aGo" class="primary" data-i18n="auth.doLogin">دخول</button>
   </div>
-  <p class="fine" data-i18n="auth.fine">حسابك على لحظة بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.</p>
+  <p class="fine" data-i18n="auth.fine">حسابك على Plus بيفضل ليك: فيديوهاتك، اللي بتحبه، واللي بتتابعه.</p>
   <p class="fine"><button id="langBtn2" style="color:var(--a2);font-weight:800;font-size:12.5px;text-decoration:underline" data-i18n="lang.switch">English</button></p>
 </section>
 

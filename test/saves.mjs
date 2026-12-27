@@ -1,0 +1,21 @@
+// فحص «المحفوظات»: حفظ، ظهورها في القايمة، وشيلها.
+const B='https://lahza-20n.pages.dev';
+let fail=0;
+const ok=(n,c,d='')=>{console.log((c?'PASS  ':'FAIL  ')+n+(d?'  — '+d:'')); if(!c) fail++;};
+const r=await fetch(B+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:'hema',pass:'test1234'})});
+const cookie=(r.headers.get('set-cookie')||'').split(';')[0];
+ok('دخول', r.ok, String(r.status));
+const feed=await (await fetch(B+'/api/candidates?n=20',{headers:{cookie}})).json();
+const vid=(feed.items||[])[0];
+ok('فيه فيديو نجرّب عليه', !!vid, vid&&vid.id);
+const before=await (await fetch(B+'/api/saved',{headers:{cookie}})).json();
+const on=await (await fetch(B+'/api/save',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({id:vid.id,on:true})})).json();
+ok('الحفظ رجّع saved=true', on.saved===true, JSON.stringify(on));
+const after=await (await fetch(B+'/api/saved',{headers:{cookie}})).json();
+ok('الفيديو ظهر في المحفوظات', (after.ids||[]).includes(vid.id), (after.ids||[]).join(','));
+ok('العدد زاد واحد', (after.ids||[]).length===(before.ids||[]).length+1);
+const off=await (await fetch(B+'/api/save',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({id:vid.id,on:false})})).json();
+const after2=await (await fetch(B+'/api/saved',{headers:{cookie}})).json();
+ok('شيل الحفظ بيرجّع القايمة زي الأول', !(after2.ids||[]).includes(vid.id) && off.saved===false);
+console.log(fail?`\n${fail} فشل`:'\nكله نجح');
+process.exit(fail?1:0);
