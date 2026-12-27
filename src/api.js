@@ -21,10 +21,53 @@ function limited(key, max, ms) {
 const ipOf = (request) => String(request.headers.get('cf-connecting-ip') || 'local');
 const tooMany = () => json({ error: 'محاولات كتير، جرّب تاني بعد شوية.' }, 429, { 'Retry-After': '300' });
 
+const dbOn = (env) => !!(env && env.DB);
+const rowToUser = (r) => (r ? {
+  id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
+  hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
+} : null);
+
+async function userById(env, uid) {
+  if (!uid) return null;
+  if (dbOn(env)) {
+    try {
+      const r = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(uid).first();
+      if (r) return rowToUser(r);
+    } catch (e) {}
+  }
+  return await kv.get(env, 'u:' + uid);
+}
+
 async function userByHandle(env, handle) {
+  if (dbOn(env)) {
+    try {
+      const r = await env.DB.prepare('SELECT * FROM users WHERE handle=?').bind(handle).first();
+      if (r) return rowToUser(r);
+    } catch (e) {}
+  }
   const uid = await env.KV.get('h:' + handle);
   if (!uid) return null;
   return await kv.get(env, 'u:' + uid);
+}
+
+// حفظ المستخدم: D1 هو المسار الأساسي، و KV احتياطي لو القاعدة وقعت
+async function saveUser(env, u) {
+  if (dbOn(env)) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO users (id,handle,name,salt,pass,bio,av,hue,created,fc,bm,dg,banned,warns)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET handle=excluded.handle, name=excluded.name, salt=excluded.salt,
+           pass=excluded.pass, bio=excluded.bio, av=excluded.av, hue=excluded.hue, created=excluded.created,
+           fc=excluded.fc, bm=excluded.bm, dg=excluded.dg, banned=excluded.banned, warns=excluded.warns`
+      ).bind(u.id, u.h, u.n || '', u.s || '', u.p || '', u.bio || '', u.av || '', u.hue || 0, u.c || 0,
+        u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0).run();
+      return 'd1';
+    } catch (e) {}
+  }
+  await kv.put(env, 'u:' + u.id, u);
+  await env.KV.put('h:' + u.h, u.id);
+  return 'kv';
 }
 
 function badgeOf(u) {
@@ -133,7 +176,7 @@ function pubVideo(v, me, follows, likedSet) {
 async function meOf(env, request) {
   const uid = await readSession(env, request);
   if (!uid) return null;
-  return await kv.get(env, 'u:' + uid);
+  return await userById(env, uid);
 }
 
 // ---------- moderation ----------
@@ -260,15 +303,14 @@ export async function handleApi(request, env, url, ctx) {
     const pass = String(b.pass || '');
     if (!HANDLE_RE.test(handle)) return bad('اسم المستخدم لازم يكون 3–20 حرف إنجليزي أو رقم أو _ .');
     if (pass.length < 6) return bad('الباسورد لازم 6 حروف على الأقل.');
-    if (await env.KV.get('h:' + handle)) return bad('اسم المستخدم ده محجوز، جرّب غيره.');
+    if (await userByHandle(env, handle)) return bad('اسم المستخدم ده محجوز، جرّب غيره.');
     const id = rid(10);
     const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
     const u = {
       id, h: handle, n: name, s: salt, p: await hashPass(pass, salt),
       bio: '', c: now(), hue: Math.floor(Math.random() * 360),
     };
-    await kv.put(env, 'u:' + id, u);
-    await env.KV.put('h:' + handle, id);
+    await saveUser(env, u);
     if (!(await env.KV.get('admin'))) await env.KV.put('admin', id);
     const sid = await makeSession(env, id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
@@ -379,7 +421,7 @@ export async function handleApi(request, env, url, ctx) {
     if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return bad('الصورة مش مفهومة.');
     if (s.length > 90000) return bad('الصورة كبيرة، جرّب صورة أصغر.');
     me.av = s;
-    await kv.put(env, 'u:' + me.id, me);
+    await saveUser(env, me);
     return json({ av: s, user: pubUser(me) });
   }
 
