@@ -90,6 +90,7 @@ const S = {
   following: new Set(),
   likes: new Set(),
   saved: new Set(load('lz:saved', [])),
+  rate: load('lz:rate', 1),
   history: load('lz:hist', []),
   muted: load('lz:muted', 1) !== 0,
   queue: [],
@@ -116,6 +117,13 @@ const S = {
   $('#aGo').addEventListener('click', doAuth);
   $('#aPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doAuth(); });
   $('#soundBtn').addEventListener('click', toggleSound);
+  $('#speedBtn').textContent = (S.rate === 1 ? '1x' : S.rate + 'x');
+  $('#speedBtn').addEventListener('click', () => {
+    const order = [1, 1.5, 2];
+    const next = order[(order.indexOf(S.rate) + 1) % order.length] || 1;
+    setRate(next);
+    toast(t('feed.speed') + ' ' + next + 'x');
+  });
   $('#cmSend').addEventListener('click', sendComment);
   $('#cClose').addEventListener('click', closeComposer);
   $('#cChoose').addEventListener('click', () => $('#cFile').click());
@@ -344,6 +352,7 @@ function onItemClick(e, v, el) {
   if (tag) { openTag(tag.dataset.tag); return; }
   const snd = e.target.closest('[data-snd]');
   if (snd) { openSound(snd.dataset.snd); return; }
+  if (e.target.closest('.bar')) { seekFromEvent(el, e); return; }
   if (act) {
     const a = act.dataset.act;
     if (a === 'like') return toggleLike(v, el);
@@ -363,7 +372,39 @@ function onItemClick(e, v, el) {
   }
   lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
   const vid = el.querySelector('video');
-  if (vid) { S.muted = !vid.muted; save('lz:muted', S.muted ? 1 : 0); syncSound(); }
+  if (vid) togglePlay(el, vid);
+}
+
+function togglePlay(el, vid) {
+  if (vid.paused) { vid.play().catch(() => {}); el.classList.remove('paused'); }
+  else { vid.pause(); el.classList.add('paused'); }
+}
+
+function seekFromEvent(el, e) {
+  const bar = el.querySelector('.bar');
+  const vid = el.querySelector('video');
+  if (!bar || !vid) return;
+  const r = bar.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const item = (S.items || []).find((x) => x.id === el.dataset.id);
+  const a = item && item.trim ? item.trim[0] : 0;
+  const b2 = item && item.trim ? item.trim[1] : 0;
+  const span = b2 && b2 > a ? b2 - a : vid.duration || 0;
+  if (!span) return;
+  vid.currentTime = a + ratio * span;
+  const fill = bar.querySelector('i');
+  if (fill) fill.style.width = ratio * 100 + '%';
+}
+
+function setRate(r) {
+  S.rate = r;
+  save('lz:rate', r);
+  const btn = $('#speedBtn');
+  if (btn) btn.textContent = (r === 1 ? '1x' : r + 'x');
+  const el = $$('#feed .item')[S.active];
+  const vid = el && el.querySelector('video');
+  const item = el && (S.items || []).find((x) => x.id === el.dataset.id);
+  if (vid) vid.playbackRate = r * ((item && item.speed) || 1);
 }
 
 function heartAt(el, x, y) {
@@ -492,6 +533,7 @@ function activate(el) {
       if (!item) return;
       if (item.filter) v.style.filter = filterCss(item.filter);
       if (item.speed && item.speed !== 1) v.playbackRate = item.speed;
+      if (S.rate && S.rate !== 1) v.playbackRate = S.rate * (item.speed || 1);
       if (item.trim) v.currentTime = item.trim[0] || 0;
     });
     v.addEventListener('timeupdate', () => {
@@ -530,8 +572,10 @@ function activate(el) {
   if (item0 && item0.speed && item0.speed !== 1) v.playbackRate = item0.speed;
   if (item0 && item0.filter) v.style.filter = filterCss(item0.filter);
   if (item0 && item0.sound) startSound(el, item0.sound);
-  const p = v.play();
-  if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
+  if (!el.classList.contains('paused')) {
+    const p = v.play();
+    if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
+  }
   const next = all[i + 1];
   if (next && !next.querySelector('video')) {
     const nv = document.createElement('video');

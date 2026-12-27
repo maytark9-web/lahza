@@ -2,6 +2,7 @@
 export const L = {
   ar: {
     'feed.save': 'حفظ',
+    'feed.speed': 'السرعة',
     'feed.saved': 'اتحفظ في المحفوظات',
     'feed.unsaved': 'اتشال من المحفوظات',
     'profile.tabVideos': 'فيديوهاتي',
@@ -135,6 +136,7 @@ export const L = {
   },
   en: {
     'feed.save': 'Save',
+    'feed.speed': 'Speed',
     'feed.saved': 'Saved to favourites',
     'feed.unsaved': 'Removed from favourites',
     'profile.tabVideos': 'My videos',

@@ -73,6 +73,7 @@ h2{font-size:17px}
   background:rgba(10,10,18,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line2);
   display:grid;place-items:center}
 .roundBtn svg{width:19px;height:19px;stroke:var(--txt);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.roundBtn.end{inset-inline-start:auto;inset-inline-end:14px}
 
 .feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior-y:contain;scrollbar-width:none}
 .feed::-webkit-scrollbar{display:none}
@@ -104,8 +105,13 @@ h2{font-size:17px}
 .item .cap{margin:7px 0 0;font-size:14.5px;line-height:1.55;max-height:4.7em;overflow:hidden;text-shadow:0 1px 8px rgba(0,0,0,.6);white-space:pre-wrap}
 .item .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .item .tags button{font-size:12.5px;font-weight:700;color:#dcdcf0;background:rgba(255,255,255,.12);padding:3px 9px;border-radius:20px}
-.item .bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.16);z-index:4}
-.item .bar i{display:block;height:100%;width:0;background:var(--grad)}
+.item .bar{position:absolute;left:0;right:0;bottom:var(--tabH);height:18px;background:transparent;z-index:6;display:flex;align-items:flex-end}
+.item .bar::before{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.16)}
+.item .bar i{position:relative;display:block;height:2px;width:0;background:var(--grad)}
+.item.paused::after{content:"";position:absolute;inset:0;margin:auto;width:58px;height:58px;z-index:3;background:rgba(255,255,255,.92);
+  clip-path:polygon(34% 18%,84% 50%,34% 82%);filter:drop-shadow(0 2px 12px rgba(0,0,0,.65))}
+.item.paused .rail{opacity:1}
+.rateBtn{font-size:12.5px;font-weight:800;min-width:44px}
 .heart{position:absolute;width:96px;height:96px;pointer-events:none;fill:var(--like);opacity:0;z-index:5;animation:heartUp .85s ease-out forwards}
 @keyframes heartUp{0%{opacity:1;transform:translate(-50%,-50%) scale(.4)}40%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1.25)}}
 .feedMsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:34px;text-align:center;color:var(--dim);z-index:5;background:var(--bg)}
