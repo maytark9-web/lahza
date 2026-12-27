@@ -18,10 +18,84 @@ export async function servePoster(request, env, url) {
   });
 }
 
+const SERVE_WINDOW = 6 * 1024 * 1024; // أقصى نافذة في الرد الواحد
+
+function rangeOf(header, total) {
+  if (!header) return { start: 0, end: Math.min(total - 1, SERVE_WINDOW - 1) };
+  const m = /bytes=(\d*)-(\d*)/.exec(header);
+  if (!m) return null;
+  let start, end;
+  if (m[1] === '' && m[2]) { start = Math.max(0, total - Number(m[2])); end = total - 1; }
+  else { start = Number(m[1] || 0); end = m[2] ? Number(m[2]) : total - 1; }
+  if (!Number.isFinite(start) || start >= total) return null;
+  end = Math.min(end, total - 1, start + SERVE_WINDOW - 1);
+  if (end < start) return null;
+  return { start, end };
+}
+
+export async function serveParts(request, env, v) {
+  const parts = v.parts;
+  const total = parts.reduce((a, p) => a + (p.size || 0), 0);
+  const rg = rangeOf(request.headers.get('Range'), total);
+  if (!rg) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+
+  // حوّل النافذة المطلوبة لقطع ممكن تبقى في أكتر من جزء
+  const segs = [];
+  let pos = rg.start;
+  let idx = 0;
+  let base = 0;
+  while (idx < parts.length && base + (parts[idx].size || 0) <= pos) { base += parts[idx].size || 0; idx++; }
+  while (pos <= rg.end && idx < parts.length) {
+    const size = parts[idx].size || 0;
+    const off = pos - base;
+    const take = Math.min(size - off, rg.end - pos + 1);
+    if (take > 0) segs.push({ url: parts[idx].url, off, take });
+    pos += take;
+    base += size;
+    idx++;
+  }
+  const len = segs.reduce((a, x) => a + x.take, 0);
+  if (!len) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+
+  const out = new Headers();
+  out.set('Content-Type', v.ctype || 'video/mp4');
+  out.set('Accept-Ranges', 'bytes');
+  out.set('Access-Control-Allow-Origin', '*');
+  out.set('Content-Range', `bytes ${rg.start}-${rg.start + len - 1}/${total}`);
+  out.set('Content-Length', String(len));
+  out.set('Cache-Control', 'no-store');
+  if (request.method === 'HEAD') return new Response(null, { status: 206, headers: out });
+
+  const body = new ReadableStream({
+    async start(ctrl) {
+      try {
+        for (const sg of segs) {
+          const r = await fetch(sg.url, {
+            headers: { Range: `bytes=${sg.off}-${sg.off + sg.take - 1}`, 'User-Agent': 'lahza-app' },
+            redirect: 'follow',
+          });
+          if (!r.ok && r.status !== 206) throw new Error('part ' + r.status);
+          const reader = r.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            ctrl.enqueue(value);
+          }
+        }
+        ctrl.close();
+      } catch (e) {
+        ctrl.error(e);
+      }
+    },
+  });
+  return new Response(body, { status: 206, headers: out });
+}
+
 export async function serveMedia(request, env, url) {
   const id = url.pathname.split('/')[2] || '';
   const v = await videoOf(env, id);
   if (!v || !v.file) return new Response('', { status: 404 });
+  if (Array.isArray(v.parts) && v.parts.length > 1) return serveParts(request, env, v);
   const range = request.headers.get('Range');
   const headers = { 'User-Agent': 'lahza-app' };
   if (range) headers['Range'] = range;

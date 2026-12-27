@@ -1911,10 +1911,38 @@ async function publish() {
       body: JSON.stringify({ size: p.file.size, d: Math.round(p.dur), w: p.w, h: p.h }),
     });
     label.textContent = '٠٪';
-    await put('/api/video/' + init.id + '/file', p.file, p.file.type || 'video/mp4', (f) => {
-      fill.style.width = f * 100 + '%';
-      label.textContent = Math.round(f * 100) + '٪';
-    });
+    const size = p.file.size;
+    const partSize = init.partSize || 40 * 1024 * 1024;
+    if (init.chunked || size > partSize) {
+      // رفع مجزّأ: الملف الكبير بيتقسم أجزاء 40 ميجا، كل جزء بيتبعت لوحده
+      const count = Math.ceil(size / partSize);
+      let done = 0;
+      for (let i = 0; i < count; i++) {
+        const blob = p.file.slice(i * partSize, Math.min(size, (i + 1) * partSize));
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+          try {
+            await put('/api/video/' + init.id + '/part/' + i, blob, 'video/mp4', (f) => {
+              const pct = (done + f * blob.size) / size;
+              fill.style.width = pct * 100 + '%';
+              label.textContent = Math.round(pct * 100) + '٪';
+            });
+            ok = true;
+          } catch (e) {
+            if (attempt === 2) throw e;
+            await new Promise((r) => setTimeout(r, 1200));
+          }
+        }
+        done += blob.size;
+        fill.style.width = (done / size) * 100 + '%';
+        label.textContent = Math.round((done / size) * 100) + '٪';
+      }
+    } else {
+      await put('/api/video/' + init.id + '/file', p.file, p.file.type || 'video/mp4', (f) => {
+        fill.style.width = f * 100 + '%';
+        label.textContent = Math.round(f * 100) + '٪';
+      });
+    }
     if (p.poster) await put('/api/video/' + init.id + '/poster', p.poster, 'image/jpeg');
     label.textContent = t('composer.publishing');
     let review = 'ok';

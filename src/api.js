@@ -4,6 +4,7 @@ import {
 } from './lib.js';
 
 const MAX_MB = 2048; // 2 جيجا للفيديو الواحد
+const PART_SIZE = 40 * 1024 * 1024; // 40 ميجا للجزء، تحت حد Cloudflare (100 ميجا) بمساحة أمان
 const VINDEX = 'vl'; // array of video ids, newest first
 
 async function userByHandle(env, handle) {
@@ -434,7 +435,28 @@ export async function handleApi(request, env, url, ctx) {
     if (size > MAX_MB * 1024 * 1024) return bad(`أقصى حجم للفيديو ${MAX_MB} ميجا.`);
     const id = rid(10);
     await kv.put(env, 'pend:' + id, { id, uid: me.id, c: now(), size, d: Number(b.d) || 0, w: Number(b.w) || 0, h: Number(b.h) || 0 });
-    return json({ id, maxMB: MAX_MB });
+    return json({ id, maxMB: MAX_MB, partSize: PART_SIZE, chunked: size > PART_SIZE });
+  }
+
+  // رفع مجزّأ: كل جزء بيتخزن كـ asset لوحده في نفس الـ release
+  if (parts[0] === 'video' && parts[2] === 'part' && m === 'PUT') {
+    const id = parts[1];
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 0 || n > 200) return bad('رقم الجزء غلط.');
+    const p = await kv.get(env, 'pend:' + id);
+    if (!p || p.uid !== me.id) return bad('الجلسة انتهت، جرّب ترفع تاني.', 403);
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength) return bad('الجزء فاضي.');
+    if (bytes.byteLength > PART_SIZE + 1024 * 1024) return bad('الجزء أكبر من المسموح.', 413);
+    const url = await putAsset(env, 'v-' + id, id + '.p' + n, bytes, 'video/mp4');
+    const cur = (await kv.get(env, 'pend:' + id)) || p;
+    cur.parts = cur.parts || {};
+    cur.parts[n] = { size: bytes.byteLength, url };
+    cur.pctype = 'video/mp4';
+    cur.got = Object.keys(cur.parts).reduce((a, k) => a + (cur.parts[k].size || 0), 0);
+    if (cur.got > MAX_MB * 1024 * 1024) return bad(`أقصى حجم للفيديو ${MAX_MB} ميجا.`, 413);
+    await kv.put(env, 'pend:' + id, cur);
+    return json({ ok: true, n, bytes: bytes.byteLength, got: cur.got, size: cur.size });
   }
 
   if (parts[0] === 'video' && parts[2] === 'file' && m === 'PUT') {
@@ -471,6 +493,17 @@ export async function handleApi(request, env, url, ctx) {
     const id = parts[1];
     const p = await kv.get(env, 'pend:' + id);
     if (!p || p.uid !== me.id) return bad('الجلسة انتهت.', 403);
+    let partsList = null;
+    if (p.parts && Object.keys(p.parts).length) {
+      const idx = Object.keys(p.parts).map(Number).sort((a, b) => a - b);
+      const want = Math.ceil((p.size || 0) / PART_SIZE) || 1;
+      if (idx.length !== want || idx.some((k, i) => k !== i)) return bad('الفيديو ما اترفعش كامل، جرّب ترفع تاني.');
+      partsList = idx.map((k) => ({ size: p.parts[k].size || 0, url: p.parts[k].url }));
+      const sum = partsList.reduce((a, x) => a + x.size, 0);
+      if (Math.abs(sum - (p.size || 0)) > 2) return bad('حجم الفيديو مش مظبوط، جرّب ترفع تاني.');
+      p.file = partsList[0].url;
+      p.ctype = p.pctype || 'video/mp4';
+    }
     if (!p.file) return bad('الفيديو ما اترفعش كامل.');
     const b = await request.json().catch(() => ({}));
     const cap = clean(b.caption, 300);
@@ -504,6 +537,7 @@ export async function handleApi(request, env, url, ctx) {
       trim, speed, filter, overlay, sound, duet, sl: labels, pl: place, tn: teacher, beta: b.beta === true,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
+    if (partsList && partsList.length > 1) v.parts = partsList;
     await kv.put(env, 'v:' + id, v);
     const checkIt = async () => {
       const mod = await moderate(env, cap, p.posterUrl || '');
