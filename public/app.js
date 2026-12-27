@@ -47,6 +47,7 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
   inbox: '<svg viewBox="0 0 24 24"><path d="M3.5 12.5 6 5.5h12l2.5 7v6.5h-17z"/><path d="M3.5 12.5h4l1.2 2.2h6.6l1.2-2.2h4"/></svg>',
+  thumbsDown: '<svg viewBox="0 0 24 24"><path d="M10.5 3.5h6.8a1.8 1.8 0 0 1 1.8 1.8v6.2a1.8 1.8 0 0 1-1.8 1.8h-1.6l-2.4 5.6a1.4 1.4 0 0 1-2.6-.6v-5h-4a1.8 1.8 0 0 1-1.8-2.1l1-5.9a1.8 1.8 0 0 1 1.8-1.5Z"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2L5.5 20.5v-16a1 1 0 0 1 1-1Z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/></svg>',
   cmt: '<svg viewBox="0 0 24 24"><path d="M21 11.6c0 4.2-4 7.6-9 7.6-1 0-2-.1-2.9-.4L4 21l1.2-3.6C3.8 16 3 13.9 3 11.6 3 7.4 7 4 12 4s9 3.4 9 7.6Z"/></svg>',
@@ -126,6 +127,8 @@ const S = {
   });
   $('#cmSend').addEventListener('click', sendComment);
   $('#cmReplyX').addEventListener('click', () => setReply(null));
+  $('#cmClose').addEventListener('click', () => { $('#comments').hidden = true; });
+  $('#pAvaFile').addEventListener('change', onAvatarPick);
   $('#cClose').addEventListener('click', closeComposer);
   $('#cChoose').addEventListener('click', () => $('#cFile').click());
   $('#cRecord').addEventListener('click', openRecorder);
@@ -707,19 +710,41 @@ async function openComments(v) {
   const r = await api('/api/comments?id=' + v.id);
   renderComments(r.items || []);
 }
+function fmtWhen(ms) {
+  const d = Date.now() - (Number(ms) || 0);
+  const m = Math.floor(d / 60000);
+  if (m < 1) return t('comments.now');
+  if (m < 60) return m + ' ' + t('when.min');
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' ' + t('when.hour');
+  const days = Math.floor(h / 24);
+  if (days < 7) return days + ' ' + t('when.day');
+  const dt = new Date(Number(ms));
+  return dt.getDate() + '/' + (dt.getMonth() + 1);
+}
 function cmHtml(c) {
-  const n = (c.lk || []).length;
-  const mine = S.me && (c.lk || []).includes(S.me.id);
+  const likes = (c.lk || []).length;
+  const dis = (c.dl || []).length;
+  const liked = S.me && (c.lk || []).includes(S.me.id);
+  const disliked = S.me && (c.dl || []).includes(S.me.id);
+  const byOwner = cmVideo && cmVideo.uid && (c.lk || []).includes(cmVideo.uid);
+  const face = c.av
+    ? `<img class="cmFace" src="${c.av}" alt="">`
+    : `<i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>`;
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
-      <i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>
+      ${face}
       <div class="txt">
-        <div class="nm">@${escapeHtml(c.handle)}</div>
+        <div class="nm">@${escapeHtml(c.handle)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
         ${c.p ? `<div class="repTo">${t('comments.to')} @${escapeHtml(c.ph || '')}</div>` : ''}
         <div class="bd">${escapeHtml(c.text)}</div>
-        <button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button>
+        <div class="cmMeta"><span class="when">${fmtWhen(c.c)}</span><button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button></div>
       </div>
-      <button class="cmLike${mine ? ' on' : ''}" data-clike="${c.id}" aria-label="${t('comments.like')}">
-        ${ICON.heart}<span>${n || ''}</span></button>
+      <div class="cmActs">
+        <button class="cmLike${liked ? ' on' : ''}" data-clike="${c.id}" aria-label="${t('comments.like')}">
+          ${ICON.heart}<span>${likes || ''}</span></button>
+        <button class="cmDis${disliked ? ' on' : ''}" data-cdis="${c.id}" aria-label="${t('comments.dislike')}">
+          ${ICON.thumbsDown}<span>${dis || ''}</span></button>
+      </div>
     </div>`;
 }
 function renderComments(items) {
@@ -728,13 +753,27 @@ function renderComments(items) {
   list.innerHTML = items.map(cmHtml).join('');
   list.onclick = async (e) => {
     const like = e.target.closest('[data-clike]');
-    if (like) {
-      const cid = like.dataset.clike;
-      const on = !like.classList.contains('on');
+    const dis = e.target.closest('[data-cdis]');
+    if (like || dis) {
+      const btn = like || dis;
+      const kind = like ? 'like' : 'dislike';
+      const cid = btn.dataset.clike || btn.dataset.cdis;
+      const on = !btn.classList.contains('on');
       try {
-        const r = await api('/api/clike', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, cid, on }) });
-        like.classList.toggle('on', on);
-        like.querySelector('span').textContent = r.likes || '';
+        const r = await api('/api/clike', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, cid, on, kind }) });
+        const row = btn.closest('.cm');
+        const lb = row.querySelector('[data-clike]');
+        const db = row.querySelector('[data-cdis]');
+        lb.classList.toggle('on', kind === 'like' ? on : false);
+        db.classList.toggle('on', kind === 'dislike' ? on : false);
+        lb.querySelector('span').textContent = r.likes || '';
+        db.querySelector('span').textContent = r.dislikes || '';
+        if (S.me && S.me.id === cmVideo.uid && kind === 'like') {
+          const nm = row.querySelector('.nm');
+          const badge = nm.querySelector('.cmBadge');
+          if (!on && badge) badge.remove();
+          if (on && !badge) nm.insertAdjacentHTML('beforeend', ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>`);
+        }
       } catch (er) { toast(er.message); }
       return;
     }
@@ -1100,6 +1139,35 @@ async function openSound(id) {
 }
 
 /* ---------- profile ---------- */
+async function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(t('profile.photoBig'))); };
+    img.src = url;
+  });
+}
+
+async function onAvatarPick(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const img = await loadImage(f);
+    const side = Math.min(img.width, img.height);
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+    const data = c.toDataURL('image/jpeg', 0.82);
+    const r = await api('/api/avatar', { method: 'POST', body: JSON.stringify({ data }) });
+    S.me = r.user || S.me;
+    $('#pAvatar').innerHTML = `<img class="pFace" src="${r.av}" alt="">`;
+    toast(t('profile.photoSaved'));
+  } catch (err) { toast(err.message || t('profile.photoBig')); }
+}
+
 async function openProfile(handle) {
   if (!handle) return;
   if (S.view !== 'profile') {
@@ -1112,7 +1180,7 @@ async function openProfile(handle) {
   const r = await api('/api/profile?h=' + encodeURIComponent(handle));
   const u = r.user;
   $('#pAvatar').style.cssText = avStyle(u.handle);
-  $('#pAvatar').firstElementChild.textContent = initial(u.name || u.handle);
+  $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span>${initial(u.name || u.handle)}</span>`;
   $('#pName').textContent = u.name || u.handle;
   $('#pHandle').textContent = '@' + u.handle;
   $('#pStats').innerHTML = `
@@ -1123,7 +1191,9 @@ async function openProfile(handle) {
   const acts = $('#pActions');
   acts.innerHTML = '';
   if (r.isMe) {
-    acts.innerHTML = `<button class="primary" id="pNew">${t('profile.upload')}</button><button class="ghostBtn" id="pOut">${t('profile.logout')}</button>`;
+    acts.innerHTML = `<button class="primary" id="pNew">${t('profile.upload')}</button><button class="ghostBtn" id="pOut">${t('profile.logout')}</button>
+      <button class="ghostBtn" id="pAva">${t('profile.photo')}</button>`;
+    $('#pAva').addEventListener('click', () => $('#pAvaFile').click());
     $('#pNew').addEventListener('click', openComposer);
     $('#pOut').addEventListener('click', async () => {
       await api('/api/logout', { method: 'POST' });

@@ -14,7 +14,7 @@ async function userByHandle(env, handle) {
 
 function pubUser(u) {
   if (!u) return null;
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -300,6 +300,16 @@ export async function handleApi(request, env, url, ctx) {
     return json({ following: !!on, followers: theirs.size });
   }
 
+  if (path === '/avatar' && m === 'POST') {
+    const { data } = await request.json().catch(() => ({}));
+    const s = String(data || '');
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return bad('الصورة مش مفهومة.');
+    if (s.length > 90000) return bad('الصورة كبيرة، جرّب صورة أصغر.');
+    me.av = s;
+    await kv.put(env, 'u:' + me.id, me);
+    return json({ av: s, user: pubUser(me) });
+  }
+
   if (path === '/interests' && m === 'POST') {
     const b = await request.json().catch(() => ({}));
     const tags = (Array.isArray(b.tags) ? b.tags : [])
@@ -313,21 +323,31 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/clike' && m === 'POST') {
-    const { id, cid, on } = await request.json().catch(() => ({}));
+    const { id, cid, on, kind } = await request.json().catch(() => ({}));
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const c = list.find((x) => x.id === cid);
     if (!c) return bad('التعليق مش موجود.', 404);
-    const set = new Set(c.lk || []);
-    if (on) set.add(me.id); else set.delete(me.id);
-    c.lk = [...set];
+    const field = kind === 'dislike' ? 'dl' : 'lk';
+    const other = field === 'lk' ? 'dl' : 'lk';
+    const set = new Set(c[field] || []);
+    const otherSet = new Set(c[other] || []);
+    if (on) { set.add(me.id); otherSet.delete(me.id); } else { set.delete(me.id); }
+    c[field] = [...set];
+    c[other] = [...otherSet];
     await kv.put(env, 'cm:' + id, list);
-    return json({ likes: c.lk.length, liked: !!on });
+    return json({ likes: (c.lk || []).length, dislikes: (c.dl || []).length, liked: !!on, kind: field });
   }
 
   if (path === '/comments' && m === 'GET') {
     const id = url.searchParams.get('id');
     const list = (await kv.get(env, 'cm:' + id)) || [];
-    return json({ items: list });
+    const uids = [...new Set(list.map((c) => c.uid).filter(Boolean))].slice(0, 80);
+    const avs = new Map();
+    for (const u of uids) {
+      const doc = await kv.get(env, 'u:' + u);
+      if (doc && doc.av) avs.set(u, doc.av);
+    }
+    return json({ items: list.map((c) => ({ ...c, av: avs.get(c.uid) || '' })) });
   }
 
   if (path === '/comment' && m === 'POST') {
