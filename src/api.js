@@ -300,6 +300,18 @@ export async function handleApi(request, env, url, ctx) {
     return json({ following: !!on, followers: theirs.size });
   }
 
+  if (path === '/clike' && m === 'POST') {
+    const { id, cid, on } = await request.json().catch(() => ({}));
+    const list = (await kv.get(env, 'cm:' + id)) || [];
+    const c = list.find((x) => x.id === cid);
+    if (!c) return bad('التعليق مش موجود.', 404);
+    const set = new Set(c.lk || []);
+    if (on) set.add(me.id); else set.delete(me.id);
+    c.lk = [...set];
+    await kv.put(env, 'cm:' + id, list);
+    return json({ likes: c.lk.length, liked: !!on });
+  }
+
   if (path === '/comments' && m === 'GET') {
     const id = url.searchParams.get('id');
     const list = (await kv.get(env, 'cm:' + id)) || [];
@@ -307,18 +319,23 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/comment' && m === 'POST') {
-    const { id, text } = await request.json().catch(() => ({}));
+    const { id, text, to } = await request.json().catch(() => ({}));
     const body = clean(text, 300);
     if (!body) return bad('اكتب تعليق الأول.');
     const v = await kv.get(env, 'v:' + id);
     if (!v) return bad('الفيديو مش موجود.', 404);
     const list = (await kv.get(env, 'cm:' + id)) || [];
-    const c = { id: rid(8), uid: me.id, handle: me.h, name: me.n, text: body, c: now() };
+    const parent = to ? list.find((x) => x.id === to) : null;
+    const c = { id: rid(8), uid: me.id, handle: me.h, name: me.n, text: body, c: now(), lk: [] };
+    if (parent) { c.p = parent.id; c.ph = parent.handle; }
     list.unshift(c);
     const count = Number((await kv.get(env, 'C:' + id)) || 0) + 1;
     await Promise.all([kv.put(env, 'cm:' + id, list.slice(0, 300)), kv.put(env, 'C:' + id, count)]);
     if (v.uid !== me.id) {
       await pushNotif(env, v.uid, { type: 'comment', from: { uid: me.id, handle: me.h, name: me.n }, vid: id, text: body.slice(0, 80) });
+    }
+    if (parent && parent.uid && parent.uid !== me.id && parent.uid !== v.uid) {
+      await pushNotif(env, parent.uid, { type: 'reply', from: { uid: me.id, handle: me.h, name: me.n }, vid: id, text: body.slice(0, 80) });
     }
     await notifyMentions(env, body, { uid: me.id, handle: me.h, name: me.n }, id);
     return json({ comment: c, comments: count });

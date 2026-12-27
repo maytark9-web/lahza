@@ -2,6 +2,10 @@
 export const L = {
   ar: {
     'feed.save': 'حفظ',
+    'comments.reply': 'رد',
+    'comments.to': 'رد على',
+    'comments.like': 'إعجاب بالتعليق',
+    'comments.replying': 'بتعلّق على تعليق',
     'feed.speed': 'السرعة',
     'feed.saved': 'اتحفظ في المحفوظات',
     'feed.unsaved': 'اتشال من المحفوظات',
@@ -136,6 +140,10 @@ export const L = {
   },
   en: {
     'feed.save': 'Save',
+    'comments.reply': 'Reply',
+    'comments.to': 'Reply to',
+    'comments.like': 'Like this comment',
+    'comments.replying': 'Replying to a comment',
     'feed.speed': 'Speed',
     'feed.saved': 'Saved to favourites',
     'feed.unsaved': 'Removed from favourites',

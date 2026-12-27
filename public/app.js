@@ -125,6 +125,7 @@ const S = {
     toast(t('feed.speed') + ' ' + next + 'x');
   });
   $('#cmSend').addEventListener('click', sendComment);
+  $('#cmReplyX').addEventListener('click', () => setReply(null));
   $('#cClose').addEventListener('click', closeComposer);
   $('#cChoose').addEventListener('click', () => $('#cFile').click());
   $('#cRecord').addEventListener('click', openRecorder);
@@ -653,22 +654,63 @@ async function flushStats() {
 
 /* ---------- comments ---------- */
 let cmVideo = null;
+let cmReply = null;
 async function openComments(v) {
   cmVideo = v;
+  setReply(null);
   $('#cmTitle').textContent = `${t('comments.title')} (${fmt(v.comments)})`;
   $('#cmList').innerHTML = `<p class="empty">${t('comments.loading')}</p>`;
   $('#comments').hidden = false;
   const r = await api('/api/comments?id=' + v.id);
   renderComments(r.items || []);
 }
+function cmHtml(c) {
+  const n = (c.lk || []).length;
+  const mine = S.me && (c.lk || []).includes(S.me.id);
+  return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
+      <i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>
+      <div class="txt">
+        <div class="nm">@${escapeHtml(c.handle)}</div>
+        ${c.p ? `<div class="repTo">${t('comments.to')} @${escapeHtml(c.ph || '')}</div>` : ''}
+        <div class="bd">${escapeHtml(c.text)}</div>
+        <button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button>
+      </div>
+      <button class="cmLike${mine ? ' on' : ''}" data-clike="${c.id}" aria-label="${t('comments.like')}">
+        ${ICON.heart}<span>${n || ''}</span></button>
+    </div>`;
+}
 function renderComments(items) {
   const list = $('#cmList');
   if (!items.length) { list.innerHTML = `<p class="empty">${t('comments.empty')}</p>`; return; }
-  list.innerHTML = items.map((c) => `
-    <div class="cm">
-      <i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>
-      <div class="txt"><div class="nm">@${escapeHtml(c.handle)}</div><div class="bd">${escapeHtml(c.text)}</div></div>
-    </div>`).join('');
+  list.innerHTML = items.map(cmHtml).join('');
+  list.onclick = async (e) => {
+    const like = e.target.closest('[data-clike]');
+    if (like) {
+      const cid = like.dataset.clike;
+      const on = !like.classList.contains('on');
+      try {
+        const r = await api('/api/clike', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, cid, on }) });
+        like.classList.toggle('on', on);
+        like.querySelector('span').textContent = r.likes || '';
+      } catch (er) { toast(er.message); }
+      return;
+    }
+    const rep = e.target.closest('[data-reply]');
+    if (rep) {
+      const row = rep.closest('.cm');
+      setReply({ id: rep.dataset.reply, handle: row.dataset.ch });
+      $('#cmInput').focus();
+    }
+  };
+}
+function setReply(r) {
+  cmReply = r;
+  const inp = $('#cmInput');
+  if (!inp) return;
+  const ph = inp.getAttribute('data-i18n-ph');
+  inp.placeholder = r ? `${t('comments.to')} @${r.handle}` : (ph ? t(ph) : '');
+  const chip = $('#cmReplyChip');
+  if (chip) { chip.hidden = !r; if (r) chip.querySelector('b').textContent = '@' + r.handle; }
 }
 async function sendComment() {
   if (!cmVideo) return;
@@ -677,14 +719,13 @@ async function sendComment() {
   if (!text) return;
   inp.value = '';
   try {
-    const r = await api('/api/comment', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, text }) });
+    const r = await api('/api/comment', { method: 'POST', body: JSON.stringify({ id: cmVideo.id, text, to: cmReply ? cmReply.id : undefined }) });
+    setReply(null);
     cmVideo.comments = r.comments;
     $('#cmTitle').textContent = `${t('comments.title')} (${fmt(r.comments)})`;
     const list = $('#cmList');
     if (list.querySelector('.empty')) list.innerHTML = '';
-    list.insertAdjacentHTML('afterbegin', `
-      <div class="cm"><i class="av" style="${avStyle(S.me.handle)}">${initial(S.me.name || S.me.handle)}</i>
-      <div class="txt"><div class="nm">@${escapeHtml(S.me.handle)}</div><div class="bd">${escapeHtml(r.comment.text)}</div></div></div>`);
+    list.insertAdjacentHTML('afterbegin', cmHtml(r.comment));
     const el = $$('#feed .item').find((x) => x.dataset.id === cmVideo.id);
     if (el) el.querySelector('[data-act="cmt"] span').textContent = fmt(r.comments);
   } catch (e) { toast(e.message); }
