@@ -47,6 +47,29 @@ function badgeHtml(b) {
   const ttl = b === 'gold' ? 'حساب رسمي' : 'موثّق';
   return `<span class="vBadge vb-${b}" title="${ttl}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 }
+/* ---------- صورة افتراضية حسب الاسم ---------- */
+const NAMES_F = new Set(['مريم','فاطمة','فاطمه','عائشة','عايشه','خديجة','خديجه','سارة','ساره','نورهان','ندى','ندي','هبة','هبه','سلمى','سلمي','ياسمين','رنا','دينا','منى','مني','أميرة','اميرة','شيماء','إيمان','ايمان','هدى','هدي','سعاد','سماح','ريهام','نهى','نهي','رانيا','مروة','مروه','ولاء','إسراء','اسراء','آية','ايه','اية','جنى','جني','حبيبة','حبيبه','ملك','رودينا','مارينا','بسمة','بسمه','أسماء','اسماء','أمل','امل','نادية','ناديه','سها','سارة','مي','مى','لمياء','لبنى','عبير','غادة','غاده','رشا','سمر','هند','حنان','نسرين','شروق','إسراء','نرمين','بثينة','بثينه','زينب','رقية','رقيه','صفاء','وفاء','سناء','دعاء','آلاء','الاء','سلمى','ليلى','ليلي','نجلاء','عزة','عزه','فاتن','سميرة','سميره','نعمة','نعمه','هالة','هاله','صفية','صفيه','آمنة','امنه','جميلة','جميله','كاملة','زهرة','زهره','وردة','ورده','ياسمينا','تسنيم','جويرية','حنين','رغد','شهد','لجين','ريم','دانة','دانه','لمار','جود','جنى','لينا','لين','مايا','نور','نورا','نهال','إنجي','انجي','ماريان','فيرونيا','كريستين','ميرا','ساندى','سندس'])
+const NAMES_M = new Set(['محمد','احمد','أحمد','محمود','مصطفى','مصطفي','علي','عمر','يوسف','ابراهيم','إبراهيم','كريم','حسن','حسين','طارق','خالد','سعيد','سيد','عادل','علاء','هشام','شريف','عمرو','أنس','انس','زياد','ياسين','مروان','رامي','نادر','وليد','فادي','مينا','بيشوي','جورج','ماجد','سامح','تامر','صلاح','رأفت','رافت','عبدالله','عبدالرحمن','حمزة','حمزه','اسلام','إسلام','بكر','مؤمن','مومن','ايمن','أيمن','سيف','حاتم','شادي','رائد','مهدي','جواد','ادهم','آدم','ادم','مالك','مازن','سمير','فؤاد','رجب','صابر','شعبان','فرمضان','منصور','معتز','مصعب','نور الدين','ايهاب','إيهاب','اسامه','أسامة','اسامة','خليل','داود','زكي','سامي','سليمان','شوقي','صالح','ضياء','عاطف','عباس','عصام','عماد','فتحي','كمال','لطفي','مجدي','محسن','مختار','مدحت','مراد','مصطفى','منير','نبيل','نصر','نعمان','وجدي','وسام','ياسر','يحيى','يعقوب','يونس','حمدي','راضي','رفعت','رمضان','سعد','سلامة','شعبان','طلعت','عادل','عبد العزيز','عبدالعزيز','عز','علوي','فارس','قاسم','منتصر','مهند','ناجي','هاني','هيثم','وائل','ياسر'])
+function defaultSex(name, handle) {
+  const first = String(name || '').trim().split(/\s+/)[0] || '';
+  const h = String(handle || '').trim();
+  const clean1 = first.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  const inSet = (set) => [...set].some((n) => n.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه') === clean1);
+  if (inSet(NAMES_F)) return 'f';
+  if (inSet(NAMES_M)) return 'm';
+  if (h) {
+    const hl = h.toLowerCase().replace(/[._\d]/g, '');
+    if (inSet(NAMES_F) || /^(mariam|maryam|sara|sarah|nour|nora|hoda|mona|dina|rana|salma|yasmin|heba|shaimaa|esraa|aya|malak|jana|habiba|farida|nesma|reem|rowan|mai|may|hania|hanan|amira|eman|omnia|nesreen|shrouk|bosy|basma|aya|nada|neda|ghada|rehab|soha|menna|marwa|nourhan|sherouk|toqa|tasneem|hager|hajar|rokaya|rawan|raghad|shahd|lujain|dana|leena|lena|joud|nada|nour)$/.test(hl)) return 'f';
+  }
+  if (/[ةه]$/.test(first)) return 'f';
+  if (/^(عبد|ابو|أبو)/.test(first)) return 'm';
+  return 'm';
+}
+function face(name, handle) {
+  const s = defaultSex(name, handle);
+  return `<img class="dFace" src="/av-${s === 'f' ? 'f' : 'm'}.jpg" alt="">`;
+}
+
 function avBadge(b) { return b ? `<span class="avBadge ab-${b}" title="${b === 'gold' ? 'حساب رسمي' : 'موثّق'}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''; }
 const ICON = {
   home: '<svg viewBox="0 0 24 24"><path d="M3 10.2 12 3l9 7.2"/><path d="M5.5 9.4V20a1 1 0 0 0 1 1H10v-5.4h4V21h3.5a1 1 0 0 0 1-1V9.4"/></svg>',
@@ -400,7 +423,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : initial(v.name || v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -797,7 +820,7 @@ function cmHtml(c) {
   const byOwner = cmVideo && cmVideo.uid && (c.lk || []).includes(cmVideo.uid);
   const face = c.av
     ? `<i class="av avWrap"><img class="cmFace" src="${c.av}" alt="">${avBadge(c.badge)}</i>`
-    : `<i class="av avWrap" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}${avBadge(c.badge)}</i>`;
+    : `<i class="av avWrap" style="${avStyle(c.handle)}">${face(c.name, c.handle)}${avBadge(c.badge)}</i>`;
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
       ${face}
       <div class="txt">
@@ -1089,7 +1112,7 @@ function renderNotifs(items) {
   if (!items.length) { el.innerHTML = `<p class="empty">${t('inbox.noNotifs')}</p>`; return; }
   el.innerHTML = items.map((n) => `
     <button class="row" data-uid="${n.from ? n.from.uid : ''}" data-vid="${n.vid || ''}">
-      <i class="av" style="${avStyle(n.from ? n.from.handle : '?')}">${initial(n.from ? n.from.name || n.from.handle : '؟')}</i>
+      <i class="av" style="${avStyle(n.from ? n.from.handle : '?')}">${face(n.from ? n.from.name : '', n.from ? n.from.handle : '')}</i>
       <div class="body"><div class="t1">${escapeHtml(notifText(n))}</div><div class="t2">${ago(n.c)}</div></div>
       ${n.read ? '' : '<span class="dot"></span>'}
     </button>`).join('');
@@ -1104,7 +1127,7 @@ function renderThreads(items) {
   if (!items.length) { el.innerHTML = `<p class="empty">${t('inbox.noDms')}</p>`; return; }
   el.innerHTML = items.map((t) => `
     <button class="row" data-uid="${t.uid}" data-name="${escapeHtml(t.name || t.handle)}">
-      <i class="av" style="${avStyle(t.handle)}">${initial(t.name || t.handle)}</i>
+      <i class="av" style="${avStyle(t.handle)}">${face(t.name, t.handle)}</i>
       <div class="body"><div class="t1">${escapeHtml(t.name || t.handle)} <span style="color:var(--dim2);font-weight:500" dir="ltr">@${escapeHtml(t.handle)}</span></div>
       <div class="t2">${escapeHtml(t.last || '')}</div></div>
       ${t.unread ? `<span class="badge">${t.unread}</span>` : ''}
@@ -1221,7 +1244,7 @@ async function runSearch(raw) {
   let html = '';
   if (ppl.length) {
     html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
-        <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
+        <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
         <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
   }
   if (!peopleFirst) {
@@ -1248,7 +1271,7 @@ async function runSearch(raw) {
     }
     if (cms.length) {
       html += srSection(`${t('sr.comments')} (${cms.length})`, cms.map((x) => `<button class="row" data-cmt="${escapeHtml(x.vid)}">
-          <i class="av" style="${avStyle(x.handle)}">${initial(x.name || x.handle)}</i>
+          <i class="av" style="${avStyle(x.handle)}">${face(x.name, x.handle)}</i>
           <div class="body"><div class="t1">${escapeHtml(x.text)}</div><div class="t2"><span dir="ltr">@${escapeHtml(x.handle)}</span></div></div></button>`).join(''));
     }
   }
@@ -1416,7 +1439,7 @@ function renderConns() {
     return;
   }
   list.innerHTML = items.map((u) => `<div class="row cnRow" data-h="${escapeHtml(u.handle)}">
-      <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
+      <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
       <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
       ${cnBtn(u)}
       <button class="cnDots2" data-menu="${u.id}" aria-label="المزيد">⋯</button>
@@ -1509,7 +1532,7 @@ async function openProfile(handle) {
   const r = await api('/api/profile?h=' + encodeURIComponent(handle));
   const u = r.user;
   $('#pAvatar').style.cssText = avStyle(u.handle);
-  $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span>${initial(u.name || u.handle)}</span>`;
+  $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span class="dFaceWrap">${face(u.name, u.handle)}</span>`;
   $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge);
   $('#pAvatar').insertAdjacentHTML('beforeend', avBadge(u.badge));
   $('#pHandle').textContent = '@' + u.handle;
