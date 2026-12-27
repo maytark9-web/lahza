@@ -25,7 +25,7 @@ const dbOn = (env) => !!(env && env.DB);
 const rowToUser = (r) => (r ? {
   id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
   hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
-  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who,
+  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who, teacher: r.teacher,
   prefs: (() => { try { return r.prefs ? JSON.parse(r.prefs) : {}; } catch (e) { return {}; } })(),
 } : null);
 
@@ -123,6 +123,7 @@ async function saveUser(env, u) {
         u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0,
         u.phone || null, u.email || null, u.priv ? 1 : 0, u.cmt_who || 'all', u.dm_who || 'all',
         u.prefs ? JSON.stringify(u.prefs) : null).run();
+      await env.DB.prepare('UPDATE users SET teacher=? WHERE id=?').bind(u.teacher ? 1 : 0, u.id).run();
       return 'd1';
     } catch (e) {}
   }
@@ -138,25 +139,46 @@ function badgeOf(u) {
   return u.gold ? 'gold' : fc >= 10000 ? 'blue' : fc >= 1000 ? 'black' : null;
 }
 
-async function withBadges(env, items) {
-  const uids = [...new Set(items.map((i) => i.uid).filter(Boolean))];
-  const m = new Map();
-  for (let i = 0; i < uids.length; i += 50) {
-    const chunk = uids.slice(i, i + 50);
+// شارات + صفة المدرّس للعناصر: D1 هو المصدر الأساسي، KV احتياطي
+async function authorMarks(env, uids) {
+  const m = new Map(); // uid -> { badge, teacher }
+  const ids = [...new Set(uids.filter(Boolean))];
+  if (dbOn(env) && ids.length) {
+    try {
+      for (let i = 0; i < ids.length; i += 80) {
+        const chunk = ids.slice(i, i + 80);
+        const q = `SELECT id,bm,dg,teacher FROM users WHERE id IN (${chunk.map(() => '?').join(',')})`;
+        const r = await env.DB.prepare(q).bind(...chunk).all();
+        for (const row of r.results || []) m.set(row.id, { badge: badgeOf({ bm: row.bm, dg: row.dg }), teacher: !!row.teacher });
+      }
+      return m;
+    } catch (e) {}
+  }
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
     const docs = await kv.many(env, chunk.map((u) => 'u:' + u));
     chunk.forEach((u, k) => {
       const d = docs instanceof Map ? docs.get('u:' + u) : docs[k];
-      if (d) m.set(u, badgeOf(d));
+      if (d) m.set(u, { badge: badgeOf(d), teacher: !!d.teacher });
     });
   }
-  for (const it of items) it.ab = m.get(it.uid) || null;
+  return m;
+}
+
+async function withBadges(env, items) {
+  const m = await authorMarks(env, items.map((i) => i.uid));
+  for (const it of items) {
+    const v = m.get(it.uid);
+    it.ab = (v && v.badge) || null;
+    if (v && v.teacher) it.tch = 1;
+  }
   return items;
 }
 
 function pubUser(u) {
   if (!u) return null;
   const badge = badgeOf(u);
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, teacher: !!u.teacher, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -538,13 +560,17 @@ export async function handleApi(request, env, url, ctx) {
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const uids = [...new Set(list.map((c) => c.uid).filter(Boolean))].slice(0, 80);
     const avs = new Map();
-    const bdg = new Map();
     for (const u of uids) {
       const doc = await kv.get(env, 'u:' + u);
       if (doc && doc.av) avs.set(u, doc.av);
-      bdg.set(u, badgeOf(doc));
     }
-    return json({ items: list.map((c) => ({ ...c, av: avs.get(c.uid) || '', badge: bdg.get(c.uid) || null })) });
+    const marks = await authorMarks(env, uids);
+    return json({
+      items: list.map((c) => {
+        const mk = marks.get(c.uid) || {};
+        return { ...c, av: avs.get(c.uid) || '', badge: mk.badge || null, teacher: mk.teacher ? 1 : 0 };
+      }),
+    });
   }
 
   if (path === '/comment' && m === 'POST') {

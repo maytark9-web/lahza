@@ -52,6 +52,7 @@ function badgeHtml(b) {
   const ttl = b === 'gold' ? 'حساب رسمي' : 'موثّق';
   return `<span class="vBadge vb-${b}" title="${ttl}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 }
+function teacherChip(on) { return on ? '<span class="tChip">مدرّس</span>' : ''; }
 /* ---------- صورة افتراضية حسب الاسم ---------- */
 const NAMES_F = new Set(['مريم','فاطمة','فاطمه','عائشة','عايشه','خديجة','خديجه','سارة','ساره','نورهان','ندى','ندي','هبة','هبه','سلمى','سلمي','ياسمين','رنا','دينا','منى','مني','أميرة','اميرة','شيماء','إيمان','ايمان','هدى','هدي','سعاد','سماح','ريهام','نهى','نهي','رانيا','مروة','مروه','ولاء','إسراء','اسراء','آية','ايه','اية','جنى','جني','حبيبة','حبيبه','ملك','رودينا','مارينا','بسمة','بسمه','أسماء','اسماء','أمل','امل','نادية','ناديه','سها','سارة','مي','مى','لمياء','لبنى','عبير','غادة','غاده','رشا','سمر','هند','حنان','نسرين','شروق','إسراء','نرمين','بثينة','بثينه','زينب','رقية','رقيه','صفاء','وفاء','سناء','دعاء','آلاء','الاء','سلمى','ليلى','ليلي','نجلاء','عزة','عزه','فاتن','سميرة','سميره','نعمة','نعمه','هالة','هاله','صفية','صفيه','آمنة','امنه','جميلة','جميله','كاملة','زهرة','زهره','وردة','ورده','ياسمينا','تسنيم','جويرية','حنين','رغد','شهد','لجين','ريم','دانة','دانه','لمار','جود','جنى','لينا','لين','مايا','نور','نورا','نهال','إنجي','انجي','ماريان','فيرونيا','كريستين','ميرا','ساندى','سندس'])
 const NAMES_M = new Set(['محمد','احمد','أحمد','محمود','مصطفى','مصطفي','علي','عمر','يوسف','ابراهيم','إبراهيم','كريم','حسن','حسين','طارق','خالد','سعيد','سيد','عادل','علاء','هشام','شريف','عمرو','أنس','انس','زياد','ياسين','مروان','رامي','نادر','وليد','فادي','مينا','بيشوي','جورج','ماجد','سامح','تامر','صلاح','رأفت','رافت','عبدالله','عبدالرحمن','حمزة','حمزه','اسلام','إسلام','بكر','مؤمن','مومن','ايمن','أيمن','سيف','حاتم','شادي','رائد','مهدي','جواد','ادهم','آدم','ادم','مالك','مازن','سمير','فؤاد','رجب','صابر','شعبان','فرمضان','منصور','معتز','مصعب','نور الدين','ايهاب','إيهاب','اسامه','أسامة','اسامة','خليل','داود','زكي','سامي','سليمان','شوقي','صالح','ضياء','عاطف','عباس','عصام','عماد','فتحي','كمال','لطفي','مجدي','محسن','مختار','مدحت','مراد','مصطفى','منير','نبيل','نصر','نعمان','وجدي','وسام','ياسر','يحيى','يعقوب','يونس','حمدي','راضي','رفعت','رمضان','سعد','سلامة','شعبان','طلعت','عادل','عبد العزيز','عبدالعزيز','عز','علوي','فارس','قاسم','منتصر','مهند','ناجي','هاني','هيثم','وائل','ياسر'])
@@ -482,7 +483,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}${teacherChip(v.tch)}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -885,7 +886,7 @@ function cmHtml(c) {
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
       ${face}
       <div class="txt">
-        <div class="nm"><span dir="ltr">@${escapeHtml(c.handle)}</span>${badgeHtml(c.badge)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
+        <div class="nm"><span dir="ltr">@${escapeHtml(c.handle)}</span>${badgeHtml(c.badge)}${teacherChip(c.teacher)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
         ${c.p ? `<div class="repTo">${t('comments.to')} <span dir="ltr">@${escapeHtml(c.ph || '')}</span></div>` : ''}
         <div class="bd">${escapeHtml(c.text)}</div>
         <div class="cmMeta"><span class="when">${fmtWhen(c.c)}</span><button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button></div>
@@ -1457,7 +1458,7 @@ async function runSearch(raw) {
   if (ppl.length) {
     html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
         <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
-        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
+        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${teacherChip(u.teacher)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
   }
   if (!peopleFirst) {
     if (tgs.length) {
@@ -1652,7 +1653,7 @@ function renderConns() {
   }
   list.innerHTML = items.map((u) => `<div class="row cnRow" data-h="${escapeHtml(u.handle)}">
       <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
-      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
+      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${teacherChip(u.teacher)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
       ${cnBtn(u)}
       <button class="cnDots2" data-menu="${u.id}" aria-label="المزيد">⋯</button>
     </div>`).join('');
@@ -1745,7 +1746,7 @@ async function openProfile(handle) {
   const u = r.user;
   $('#pAvatar').style.cssText = avStyle(u.handle);
   $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span class="dFaceWrap">${face(u.name, u.handle)}</span>`;
-  $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge);
+  $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge) + teacherChip(u.teacher);
   $('#pAvatar').insertAdjacentHTML('beforeend', avBadge(u.badge));
   $('#pHandle').textContent = '@' + u.handle;
   $('#pHandle').setAttribute('dir', 'ltr');
