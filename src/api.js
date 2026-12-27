@@ -12,10 +12,30 @@ async function userByHandle(env, handle) {
   return await kv.get(env, 'u:' + uid);
 }
 
-function pubUser(u) {
+function badgeOf(u) {
   if (!u) return null;
   const fc = u.fc || 0;
-  const badge = u.gold ? 'gold' : fc >= 10000 ? 'blue' : fc >= 1000 ? 'black' : null;
+  return u.gold ? 'gold' : fc >= 10000 ? 'blue' : fc >= 1000 ? 'black' : null;
+}
+
+async function withBadges(env, items) {
+  const uids = [...new Set(items.map((i) => i.uid).filter(Boolean))];
+  const m = new Map();
+  for (let i = 0; i < uids.length; i += 50) {
+    const chunk = uids.slice(i, i + 50);
+    const docs = await kv.many(env, chunk.map((u) => 'u:' + u));
+    chunk.forEach((u, k) => {
+      const d = docs instanceof Map ? docs.get('u:' + u) : docs[k];
+      if (d) m.set(u, badgeOf(d));
+    });
+  }
+  for (const it of items) it.ab = m.get(it.uid) || null;
+  return items;
+}
+
+function pubUser(u) {
+  if (!u) return null;
+  const badge = badgeOf(u);
   return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
@@ -246,7 +266,7 @@ export async function handleApi(request, env, url, ctx) {
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, n);
     const [docs, fg, lk, blk] = await Promise.all([videoDocs(env, ids), followsOf(env, me.id), likedOf(env, me.id), kv.get(env, 'blk:' + me.id)]);
     const blocked = new Set(blk || []);
-    const items = docs.filter((v) => !blocked.has(v.uid) && !v.hidden).map((v) => pubVideo(v, me, fg, lk));
+    const items = await withBadges(env, docs.filter((v) => !blocked.has(v.uid) && !v.hidden).map((v) => pubVideo(v, me, fg, lk)));
     return json({ items, following: [...fg], me: pubUser(me) });
   }
 
@@ -255,7 +275,7 @@ export async function handleApi(request, env, url, ctx) {
     const v = await kv.get(env, 'v:' + parts[1]);
     if (!v) return bad('الفيديو مش موجود.', 404);
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
-    return json({ video: pubVideo(v, me, fg, lk) });
+    return json({ video: (await withBadges(env, [pubVideo(v, me, fg, lk)]))[0] });
   }
 
   // ---------- engagement ----------
@@ -288,7 +308,7 @@ export async function handleApi(request, env, url, ctx) {
     const ids = ((await kv.get(env, 'sv:' + me.id)) || []).slice().reverse();
     const docs = await videoDocs(env, ids.slice(0, 120));
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
-    const items = docs.filter((v) => !v.hidden).map((v) => pubVideo(v, me, fg, lk));
+    const items = await withBadges(env, docs.filter((v) => !v.hidden).map((v) => pubVideo(v, me, fg, lk)));
     return json({ ids: docs.map((v) => v.id), items });
   }
 
@@ -353,11 +373,13 @@ export async function handleApi(request, env, url, ctx) {
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const uids = [...new Set(list.map((c) => c.uid).filter(Boolean))].slice(0, 80);
     const avs = new Map();
+    const bdg = new Map();
     for (const u of uids) {
       const doc = await kv.get(env, 'u:' + u);
       if (doc && doc.av) avs.set(u, doc.av);
+      bdg.set(u, badgeOf(doc));
     }
-    return json({ items: list.map((c) => ({ ...c, av: avs.get(c.uid) || '' })) });
+    return json({ items: list.map((c) => ({ ...c, av: avs.get(c.uid) || '', badge: bdg.get(c.uid) || null })) });
   }
 
   if (path === '/comment' && m === 'POST') {
@@ -501,7 +523,7 @@ export async function handleApi(request, env, url, ctx) {
     const nuv = [id, ...((uv || []).filter((x) => x !== id))].slice(0, 500);
     await Promise.all([kv.put(env, VINDEX, nvl), kv.put(env, 'uv:' + me.id, nuv), kv.del(env, 'pend:' + id)]);
     await notifyMentions(env, cap, { uid: me.id, handle: me.h, name: me.n }, id);
-    return json({ video: pubVideo(v, me, new Set(), new Set()), review: 'pending' });
+    return json({ video: (await withBadges(env, [pubVideo(v, me, new Set(), new Set())]))[0], review: 'pending' });
   }
 
   if (parts[0] === 'video' && parts.length === 2 && m === 'DELETE') {
@@ -672,7 +694,7 @@ export async function handleApi(request, env, url, ctx) {
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);
     const docs = await videoDocs(env, ids);
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
-    const items = docs.filter((v) => v.sound && v.sound.id === sid).map((v) => pubVideo(v, me, fg, lk));
+    const items = await withBadges(env, docs.filter((v) => v.sound && v.sound.id === sid).map((v) => pubVideo(v, me, fg, lk)));
     return json({ sound: { id: snd.id, title: snd.title, url: snd.url, uses: snd.uses || 0, handle: snd.handle, name: snd.name }, items });
   }
 
@@ -753,7 +775,7 @@ export async function handleApi(request, env, url, ctx) {
     const likes = docs.reduce((s2, v) => s2 + (v.lk || []).length, 0);
     return json({
       user: pubUser(u),
-      videos: docs.map((v) => pubVideo(v, me, fg, lk)),
+      videos: await withBadges(env, docs.map((v) => pubVideo(v, me, fg, lk))),
       counts: { videos: ids.length, followers: typeof u.fc === 'number' ? u.fc : (fr || []).length, following: ((await kv.get(env, 'fg:' + u.id)) || []).length, likes },
       following: fg.has(u.id),
       isMe: u.id === me.id,
@@ -843,7 +865,7 @@ export async function handleApi(request, env, url, ctx) {
       if (sort === 'new') return v.c || 0;
       return ((v.lk || []).length * 3) + ((v.st && v.st.v) || 0) + ((v.c || 0) / 1e10);
     };
-    const videos = hit.slice().sort((a, b) => score(b) - score(a)).slice(0, 30).map((v) => pubVideo(v, me, fg, lk));
+    const videos = await withBadges(env, hit.slice().sort((a, b) => score(b) - score(a)).slice(0, 30).map((v) => pubVideo(v, me, fg, lk)));
 
     // ---------- أصوات ----------
     const sids = (await kv.get(env, 'snds')) || [];
@@ -939,7 +961,7 @@ export async function handleApi(request, env, url, ctx) {
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);
     const docs = await videoDocs(env, ids);
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
-    const items = docs.filter((v) => (v.tags || []).includes(tag)).map((v) => pubVideo(v, me, fg, lk));
+    const items = await withBadges(env, docs.filter((v) => (v.tags || []).includes(tag)).map((v) => pubVideo(v, me, fg, lk)));
     return json({ items });
   }
 

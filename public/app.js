@@ -396,7 +396,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}${avBadge(v.ab)}</i>@${escapeHtml(v.handle)}${badgeHtml(v.ab)}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -786,12 +786,12 @@ function cmHtml(c) {
   const disliked = S.me && (c.dl || []).includes(S.me.id);
   const byOwner = cmVideo && cmVideo.uid && (c.lk || []).includes(cmVideo.uid);
   const face = c.av
-    ? `<img class="cmFace" src="${c.av}" alt="">`
-    : `<i class="av" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}</i>`;
+    ? `<i class="av avWrap"><img class="cmFace" src="${c.av}" alt="">${avBadge(c.badge)}</i>`
+    : `<i class="av avWrap" style="${avStyle(c.handle)}">${initial(c.name || c.handle)}${avBadge(c.badge)}</i>`;
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
       ${face}
       <div class="txt">
-        <div class="nm">@${escapeHtml(c.handle)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
+        <div class="nm">@${escapeHtml(c.handle)}${badgeHtml(c.badge)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
         ${c.p ? `<div class="repTo">${t('comments.to')} @${escapeHtml(c.ph || '')}</div>` : ''}
         <div class="bd">${escapeHtml(c.text)}</div>
         <div class="cmMeta"><span class="when">${fmtWhen(c.c)}</span><button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button></div>
