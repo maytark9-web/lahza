@@ -362,7 +362,25 @@ async function notifyMentions(env, text, from, vid) {
 }
 
 async function followsOf(env, uid) {
-  return new Set((await kv.get(env, 'fg:' + uid)) || []);
+  const out = new Set((await kv.get(env, 'fg:' + uid)) || []);
+  if (dbOn(env)) {
+    try {
+      const r = await env.DB.prepare('SELECT target FROM follows WHERE uid=?').bind(uid).all();
+      for (const row of r.results || []) out.add(row.target);
+    } catch (e) {}
+  }
+  return out;
+}
+
+async function followersOf(env, uid) {
+  const out = new Set((await kv.get(env, 'fr:' + uid)) || []);
+  if (dbOn(env)) {
+    try {
+      const r = await env.DB.prepare('SELECT uid FROM follows WHERE target=?').bind(uid).all();
+      for (const row of r.results || []) out.add(row.uid);
+    } catch (e) {}
+  }
+  return out;
 }
 
 async function savedOf(env, uid) {
@@ -505,10 +523,10 @@ export async function handleApi(request, env, url, ctx) {
   if (path === '/follow' && m === 'POST') {
     const { uid, on } = await request.json().catch(() => ({}));
     if (uid === me.id) return bad('مش ممكن تتابع نفسك.');
-    const target = await kv.get(env, 'u:' + uid);
+    const target = await userById(env, uid);
     if (!target) return bad('المستخدم مش موجود.', 404);
-    const mine = new Set((await kv.get(env, 'fg:' + me.id)) || []);
-    const theirs = new Set((await kv.get(env, 'fr:' + uid)) || []);
+    const mine = await followsOf(env, me.id);
+    const theirs = await followersOf(env, uid);
     if (on) { mine.add(uid); theirs.add(me.id); } else { mine.delete(uid); theirs.delete(me.id); }
     target.fc = theirs.size;
     await Promise.all([
@@ -516,6 +534,12 @@ export async function handleApi(request, env, url, ctx) {
       kv.put(env, 'fr:' + uid, [...theirs]),
       kv.put(env, 'u:' + uid, target),
     ]);
+    if (dbOn(env)) {
+      try {
+        if (on) await env.DB.prepare('INSERT OR REPLACE INTO follows (uid,target,created) VALUES (?,?,?)').bind(me.id, uid, now()).run();
+        else await env.DB.prepare('DELETE FROM follows WHERE uid=? AND target=?').bind(me.id, uid).run();
+      } catch (e) {}
+    }
     if (on) await pushNotif(env, uid, { type: 'follow', from: { uid: me.id, handle: me.h, name: me.n } });
     return json({ following: !!on, followers: theirs.size });
   }
@@ -1262,13 +1286,13 @@ export async function handleApi(request, env, url, ctx) {
     const [fg, lk, fr] = await Promise.all([
       followsOf(env, me.id),
       likedOf(env, me.id),
-      kv.get(env, 'fr:' + u.id),
+      followersOf(env, u.id),
     ]);
     const likes = docs.reduce((s2, v) => s2 + (v.lk || []).length, 0);
     return json({
       user: pubUser(u),
       videos: await withBadges(env, docs.map((v) => pubVideo(v, me, fg, lk))),
-      counts: { videos: ids.length, followers: typeof u.fc === 'number' ? u.fc : (fr || []).length, following: ((await kv.get(env, 'fg:' + u.id)) || []).length, likes },
+      counts: { videos: ids.length, followers: Math.max(Number(u.fc) || 0, fr ? fr.size : 0), following: (await followsOf(env, u.id)).size, likes },
       following: fg.has(u.id),
       isMe: u.id === me.id,
     });
@@ -1281,8 +1305,8 @@ export async function handleApi(request, env, url, ctx) {
     const tab = ['following', 'followers', 'friends', 'suggested'].includes(rawT) ? rawT : 'followers';
     const u = handle === me.h ? me : await userByHandle(env, handle);
     if (!u) return bad('المستخدم مش موجود.', 404);
-    const fg = (await kv.get(env, 'fg:' + u.id)) || [];
-    const fr = (await kv.get(env, 'fr:' + u.id)) || [];
+    const fg = [...(await followsOf(env, u.id))];
+    const fr = [...(await followersOf(env, u.id))];
     const mine = await followsOf(env, me.id);
     const friends = fg.filter((x) => fr.includes(x));
     let ids = [];
