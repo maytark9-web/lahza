@@ -41,12 +41,20 @@ function toast(msg) {
   toastT = setTimeout(() => (t.hidden = true), 2400);
 }
 
+const SEAL = "M20.00 0.60 20.51 0.70 21.00 1.01 21.46 1.48 21.88 2.08 22.27 2.75 22.63 3.42 22.96 4.05 23.28 4.56 23.62 4.93 23.99 5.12 24.40 5.14 24.88 4.99 25.42 4.71 26.01 4.33 26.66 3.92 27.33 3.54 28.00 3.23 28.63 3.05 29.21 3.04 29.70 3.20 30.09 3.54 30.36 4.05 30.52 4.69 30.59 5.42 30.59 6.20 30.56 6.96 30.54 7.66 30.56 8.27 30.67 8.76 30.89 9.11 31.24 9.33 31.73 9.44 32.34 9.46 33.04 9.44 33.80 9.41 34.58 9.41 35.31 9.48 35.95 9.64 36.46 9.91 36.80 10.30 36.96 10.79 36.95 11.37 36.77 12.00 36.46 12.67 36.08 13.34 35.67 13.99 35.29 14.58 35.01 15.12 34.86 15.60 34.88 16.01 35.07 16.38 35.44 16.72 35.95 17.04 36.58 17.37 37.25 17.73 37.92 18.12 38.52 18.54 38.99 19.00 39.30 19.49 39.40 20.00 39.30 20.51 38.99 21.00 38.52 21.46 37.92 21.88 37.25 22.27 36.58 22.63 35.95 22.96 35.44 23.28 35.07 23.62 34.88 23.99 34.86 24.40 35.01 24.88 35.29 25.42 35.67 26.01 36.08 26.66 36.46 27.33 36.77 28.00 36.95 28.63 36.96 29.21 36.80 29.70 36.46 30.09 35.95 30.36 35.31 30.52 34.58 30.59 33.80 30.59 33.04 30.56 32.34 30.54 31.73 30.56 31.24 30.67 30.89 30.89 30.67 31.24 30.56 31.73 30.54 32.34 30.56 33.04 30.59 33.80 30.59 34.58 30.52 35.31 30.36 35.95 30.09 36.46 29.70 36.80 29.21 36.96 28.63 36.95 28.00 36.77 27.33 36.46 26.66 36.08 26.01 35.67 25.42 35.29 24.88 35.01 24.40 34.86 23.99 34.88 23.62 35.07 23.28 35.44 22.96 35.95 22.63 36.58 22.27 37.25 21.88 37.92 21.46 38.52 21.00 38.99 20.51 39.30 20.00 39.40 19.49 39.30 19.00 38.99 18.54 38.52 18.12 37.92 17.73 37.25 17.37 36.58 17.04 35.95 16.72 35.44 16.38 35.07 16.01 34.88 15.60 34.86 15.12 35.01 14.58 35.29 13.99 35.67 13.34 36.08 12.67 36.46 12.00 36.77 11.37 36.95 10.79 36.96 10.30 36.80 9.91 36.46 9.64 35.95 9.48 35.31 9.41 34.58 9.41 33.80 9.44 33.04 9.46 32.34 9.44 31.73 9.33 31.24 9.11 30.89 8.76 30.67 8.27 30.56 7.66 30.54 6.96 30.56 6.20 30.59 5.42 30.59 4.69 30.52 4.05 30.36 3.54 30.09 3.20 29.70 3.04 29.21 3.05 28.63 3.23 28.00 3.54 27.33 3.92 26.66 4.33 26.01 4.71 25.42 4.99 24.88 5.14 24.40 5.12 23.99 4.93 23.62 4.56 23.28 4.05 22.96 3.42 22.63 2.75 22.27 2.08 21.88 1.48 21.46 1.01 21.00 0.70 20.51 0.60 20.00 0.70 19.49 1.01 19.00 1.48 18.54 2.08 18.12 2.75 17.73 3.42 17.37 4.05 17.04 4.56 16.72 4.93 16.38 5.12 16.01 5.14 15.60 4.99 15.12 4.71 14.58 4.33 13.99 3.92 13.34 3.54 12.67 3.23 12.00 3.05 11.37 3.04 10.79 3.20 10.30 3.54 9.91 4.05 9.64 4.69 9.48 5.42 9.41 6.20 9.41 6.96 9.44 7.66 9.46 8.27 9.44 8.76 9.33 9.11 9.11 9.33 8.76 9.44 8.27 9.46 7.66 9.44 6.96 9.41 6.20 9.41 5.42 9.48 4.69 9.64 4.05 9.91 3.54 10.30 3.20 10.79 3.04 11.37 3.05 12.00 3.23 12.67 3.54 13.34 3.92 13.99 4.33 14.58 4.71 15.12 4.99 15.60 5.14 16.01 5.12 16.38 4.93 16.72 4.56 17.04 4.05 17.37 3.42 17.73 2.75 18.12 2.08 18.54 1.48 19.00 1.01 19.49 0.70Z";
+function badgeHtml(b) {
+  if (!b) return '';
+  const ttl = b === 'gold' ? 'حساب رسمي' : 'موثّق';
+  return `<span class="vBadge vb-${b}" title="${ttl}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+}
+function avBadge(b) { return b ? `<span class="avBadge ab-${b}" title="${b === 'gold' ? 'حساب رسمي' : 'موثّق'}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''; }
 const ICON = {
   home: '<svg viewBox="0 0 24 24"><path d="M3 10.2 12 3l9 7.2"/><path d="M5.5 9.4V20a1 1 0 0 0 1 1H10v-5.4h4V21h3.5a1 1 0 0 0 1-1V9.4"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
   inbox: '<svg viewBox="0 0 24 24"><path d="M3.5 12.5 6 5.5h12l2.5 7v6.5h-17z"/><path d="M3.5 12.5h4l1.2 2.2h6.6l1.2-2.2h4"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',
   thumbsDown: '<svg viewBox="0 0 24 24"><path d="M10.5 3.5h6.8a1.8 1.8 0 0 1 1.8 1.8v6.2a1.8 1.8 0 0 1-1.8 1.8h-1.6l-2.4 5.6a1.4 1.4 0 0 1-2.6-.6v-5h-4a1.8 1.8 0 0 1-1.8-2.1l1-5.9a1.8 1.8 0 0 1 1.8-1.5Z"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2L5.5 20.5v-16a1 1 0 0 1 1-1Z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.4 3.6 9.4A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.4 2.8c0 6-8.4 10.8-8.4 10.8Z"/></svg>',
@@ -1164,8 +1172,8 @@ async function runSearch(raw) {
   let html = '';
   if (ppl.length) {
     html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
-        <i class="av" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}</i>
-        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join(''));
+        <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
+        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join(''));
   }
   if (!peopleFirst) {
     if (tgs.length) {
@@ -1312,7 +1320,8 @@ async function openProfile(handle) {
   const u = r.user;
   $('#pAvatar').style.cssText = avStyle(u.handle);
   $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span>${initial(u.name || u.handle)}</span>`;
-  $('#pName').textContent = u.name || u.handle;
+  $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge);
+  $('#pAvatar').insertAdjacentHTML('beforeend', avBadge(u.badge));
   $('#pHandle').textContent = '@' + u.handle;
   $('#pStats').innerHTML = `
     <div><b>${fmt(r.counts.videos)}</b><span>${t('profile.videos')}</span></div>

@@ -131,6 +131,16 @@ h2{font-size:17px}
 .srSec .tagList{display:flex;flex-wrap:wrap;gap:8px;padding:0}
 .tagsRow{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 .teachTag{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:11px;font-weight:800;padding:2px 9px;border-radius:8px}
+.vBadge{display:inline-block;width:17px;height:17px;margin-inline-start:5px;vertical-align:-3px;line-height:0}
+.vBadge svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.vb-gold{color:#E2AE38}.vb-blue{color:#37A9EA}.vb-black{color:#121212}
+.avWrap{position:relative}
+.avBadge{position:absolute;top:-3px;right:-3px;width:20px;height:20px;line-height:0;border-radius:50%;background:#0b0b0b;box-shadow:0 0 0 2px #0b0b0b;display:grid;place-items:center}
+.avBadge svg{width:100%;height:100%;display:block}
+.ab-gold{color:#E2AE38}.ab-blue{color:#37A9EA}.ab-black{color:#121212}
+#pAvatar{position:relative}
+#pAvatar .avBadge{width:32px;height:32px;top:2px;right:2px}
+.vb-black svg path:first-child,.ab-black svg path:first-child{stroke:rgba(255,255,255,.55);stroke-width:1.4;paint-order:stroke}
 .betaTag{display:inline-block;background:var(--a1);color:#0b0b10;font-size:10.5px;font-weight:900;letter-spacing:.5px;padding:2px 8px;border-radius:8px;margin-bottom:6px}
 .chips{position:absolute;bottom:calc(var(--tabH) + 132px);inset-inline-end:16px;display:flex;flex-direction:column;align-items:flex-end;gap:7px;z-index:5;max-width:70%}
 .chipSearch{display:inline-flex;align-items:center;gap:6px;background:rgba(10,10,18,.62);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);

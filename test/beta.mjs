@@ -22,6 +22,8 @@ const s = await fetch(B + '/api/signup', { method: 'POST', headers: { 'Content-T
 const cookie = (s.headers.get('set-cookie') || '').split(';')[0];
 const me = (await j(s)).user;
 await putK('admin', me.id);
+console.log('waiting for KV consistency…');
+await new Promise((r) => setTimeout(r, 20000));
 
 const file = fs.readFileSync('/tmp/t3.mp4'), poster = fs.readFileSync('/tmp/t1.jpg');
 async function upload(cap, extra) {

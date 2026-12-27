@@ -14,7 +14,9 @@ async function userByHandle(env, handle) {
 
 function pubUser(u) {
   if (!u) return null;
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
+  const fc = u.fc || 0;
+  const badge = u.gold ? 'gold' : fc >= 10000 ? 'blue' : fc >= 1000 ? 'black' : null;
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -298,9 +300,11 @@ export async function handleApi(request, env, url, ctx) {
     const mine = new Set((await kv.get(env, 'fg:' + me.id)) || []);
     const theirs = new Set((await kv.get(env, 'fr:' + uid)) || []);
     if (on) { mine.add(uid); theirs.add(me.id); } else { mine.delete(uid); theirs.delete(me.id); }
+    target.fc = theirs.size;
     await Promise.all([
       kv.put(env, 'fg:' + me.id, [...mine]),
       kv.put(env, 'fr:' + uid, [...theirs]),
+      kv.put(env, 'u:' + uid, target),
     ]);
     if (on) await pushNotif(env, uid, { type: 'follow', from: { uid: me.id, handle: me.h, name: me.n } });
     return json({ following: !!on, followers: theirs.size });
@@ -750,7 +754,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({
       user: pubUser(u),
       videos: docs.map((v) => pubVideo(v, me, fg, lk)),
-      counts: { videos: ids.length, followers: (fr || []).length, following: ((await kv.get(env, 'fg:' + u.id)) || []).length, likes },
+      counts: { videos: ids.length, followers: typeof u.fc === 'number' ? u.fc : (fr || []).length, following: ((await kv.get(env, 'fg:' + u.id)) || []).length, likes },
       following: fg.has(u.id),
       isMe: u.id === me.id,
     });
@@ -898,7 +902,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/admin/beta' && m === 'GET') {
-    const admin = await kv.get(env, 'admin');
+    const admin = await env.KV.get('admin');
     if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
     const ids = (await kv.get(env, VINDEX)) || [];
     const docs = await videoDocs(env, ids.slice(0, 300));
@@ -907,7 +911,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/admin/beta/purge' && m === 'POST') {
-    const admin = await kv.get(env, 'admin');
+    const admin = await env.KV.get('admin');
     if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
     const b = await request.json().catch(() => ({}));
     const keep = new Set(Array.isArray(b.keep) ? b.keep : []);
