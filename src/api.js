@@ -866,42 +866,6 @@ export async function handleApi(request, env, url, ctx) {
     return json({ video: (await withBadges(env, [pubVideo(v, me, new Set(), new Set())]))[0], review: 'pending' });
   }
 
-  if (path === '/ai/selfcheck' && m === 'GET') {
-    if (url.searchParams.get('k') !== 'lz-check-9f21') return bad('مش من حقك.', 403);
-    const model = url.searchParams.get('m') || 'gemini-2.0-flash';
-    const t0 = Date.now();
-    const out = { key: !!env.GEMINI_KEY, model };
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=` + env.GEMINI_KEY, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: 'اكتب كلمة: تمام' }] }] }),
-      });
-      const txt = await r.text();
-      let said = '';
-      try { said = JSON.parse(txt).candidates[0].content.parts[0].text.trim().slice(0, 40); } catch (e) {}
-      out.status = r.status;
-      out.said = said;
-      out.err = r.ok ? undefined : txt.slice(0, 160);
-    } catch (e) { out.err = String((e && e.message) || e).slice(0, 160); }
-    out.ms = Date.now() - t0;
-    return json(out);
-  }
-
-  if (path === '/modping' && m === 'GET') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
-    const ac = new AbortController();
-    const tm = setTimeout(() => ac.abort(), 8000);
-    let out;
-    try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + env.GEMINI_KEY, { signal: ac.signal });
-      out = { status: r.status, body: (await r.text()).slice(0, 160) };
-    } catch (e) { out = { err: String((e && e.message) || e) }; }
-    clearTimeout(tm);
-    return json(out);
-  }
-
-  // ---------- reports / admin ----------
   if (path === '/report' && m === 'POST') {
     if (limited('rp:' + me.id, 10, 3600e3)) return tooMany();
     const { vid, reason } = await request.json().catch(() => ({}));
