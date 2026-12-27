@@ -69,7 +69,7 @@ export async function readSession(env, request) {
   if (!uid || !exp || !sig) return null;
   if (Number(exp) < now()) return null;
   const want = await hmac(env.SESSION_SECRET, `${uid}.${exp}`);
-  if (want !== sig) return null;
+  if (!same(want, sig)) return null;
   return uid;
 }
 
@@ -161,3 +161,16 @@ export function tagsOf(caption) {
 }
 
 export const HANDLE_RE = /^[a-z0-9_.]{3,20}$/;
+
+// مقارنة ثابتة الوقت (التوقيع ما يتقارنش بـ !== عشان ما يتسربش بالوقت)
+export function same(a, b) {
+  const x = String(a || '');
+  const y = String(b || '');
+  if (x.length !== y.length) return false;
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return d === 0;
+}
+
+// لون النص على الفيديو: hex بس، عشان ما ينفعش يتحقن HTML جوه سمة style
+export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;

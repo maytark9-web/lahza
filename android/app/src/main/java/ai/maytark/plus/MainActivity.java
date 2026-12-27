@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -61,8 +62,9 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                String host = u.getHost() == null ? "" : u.getHost();
-                if (host.endsWith("lahza-20n.pages.dev")) return false;
+                String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
+                // مطابقة دقيقة: أي دومين تاني (حتى لو بينتهي بنفس الاسم) يفتح برة التطبيق
+                if (host.equals("lahza-20n.pages.dev") || host.endsWith(".lahza-20n.pages.dev")) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (ActivityNotFoundException ignored) { }
@@ -76,10 +78,33 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) {
-                    splash.setVisibility(View.GONE);
-                    offline.setVisibility(View.VISIBLE);
-                }
+                if (req.isForMainFrame()) showOffline();
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest req, android.webkit.WebResourceResponse res) {
+                if (req.isForMainFrame() && res != null && res.getStatusCode() >= 500) showOffline();
+            }
+        });
+
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void retry() {
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        offline.setVisibility(View.GONE);
+                        splash.setVisibility(View.VISIBLE);
+                        web.loadUrl(START_URL);
+                    }
+                });
+            }
+        }, "PlusBridge");
+
+        findViewById(R.id.retry).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                offline.setVisibility(View.GONE);
+                splash.setVisibility(View.VISIBLE);
+                web.loadUrl(START_URL);
             }
         });
 
@@ -155,6 +180,12 @@ public class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private void showOffline() {
+        splash.setVisibility(View.GONE);
+        if (web.getUrl() != null && web.getUrl().startsWith("file:///android_asset/offline.html")) return;
+        web.loadUrl("file:///android_asset/offline.html");
     }
 
     @Override

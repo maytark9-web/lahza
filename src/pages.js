@@ -7,7 +7,7 @@ async function videoOf(env, id) {
 export async function servePoster(request, env, url) {
   const id = url.pathname.split('/')[2] || '';
   const v = await videoOf(env, id);
-  if (!v || !v.posterUrl) return new Response('', { status: 404 });
+  if (!v || !v.posterUrl || v.hidden) return new Response('', { status: 404 });
   const r = await fetch(v.posterUrl, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
   if (!r.ok) return new Response('', { status: 502 });
   return new Response(r.body, {
@@ -94,7 +94,7 @@ export async function serveParts(request, env, v) {
 export async function serveMedia(request, env, url) {
   const id = url.pathname.split('/')[2] || '';
   const v = await videoOf(env, id);
-  if (!v || !v.file) return new Response('', { status: 404 });
+  if (!v || !v.file || v.hidden) return new Response('', { status: 404 });
   if (Array.isArray(v.parts) && v.parts.length > 1) return serveParts(request, env, v);
   const range = request.headers.get('Range');
   const headers = { 'User-Agent': 'lahza-app' };
@@ -122,7 +122,7 @@ export async function serveSharePage(request, env, url) {
   const id = url.pathname.split('/')[2] || '';
   const v = await videoOf(env, id);
   const origin = url.origin;
-  if (!v) {
+  if (!v || v.hidden) {
     return new Response(
       `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>Plus</title>
        <body style="background:#07070B;color:#f2f2f7;font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0">

@@ -1,11 +1,25 @@
 import {
   b64, rid, now, json, bad, kv, hashPass, makeSession, readSession, sessionCookie,
-  putAsset, dropRelease, clean, tagsOf, HANDLE_RE,
+  putAsset, dropRelease, clean, tagsOf, HANDLE_RE, COLOR_RE,
 } from './lib.js';
 
 const MAX_MB = 2048; // 2 جيجا للفيديو الواحد
 const PART_SIZE = 40 * 1024 * 1024; // 40 ميجا للجزء، تحت حد Cloudflare (100 ميجا) بمساحة أمان
 const VINDEX = 'vl'; // array of video ids, newest first
+
+// ---------- حد للمحاولات (best effort جوه الـ isolate) ----------
+// مفيش KV هنا عن قصد: أي كتابة على KV بتاكل من حصة اليوم، والحد ده ما يستاهلش.
+const RL = new Map();
+function limited(key, max, ms) {
+  if (RL.size > 20000) RL.clear();
+  const t = now();
+  const cur = RL.get(key);
+  if (!cur || t - cur.t > ms) { RL.set(key, { n: 1, t }); return false; }
+  cur.n++;
+  return cur.n > max;
+}
+const ipOf = (request) => String(request.headers.get('cf-connecting-ip') || 'local');
+const tooMany = () => json({ error: 'محاولات كتير، جرّب تاني بعد شوية.' }, 429, { 'Retry-After': '300' });
 
 async function userByHandle(env, handle) {
   const uid = await env.KV.get('h:' + handle);
@@ -239,6 +253,7 @@ export async function handleApi(request, env, url, ctx) {
 
   // ---------- auth ----------
   if (path === '/signup' && m === 'POST') {
+    if (limited('su:' + ipOf(request), 5, 3600e3)) return tooMany();
     const b = await request.json().catch(() => ({}));
     const handle = String(b.handle || '').toLowerCase().trim();
     const name = clean(b.name, 40) || handle;
@@ -260,11 +275,13 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/login' && m === 'POST') {
+    if (limited('li:' + ipOf(request), 15, 600e3)) return tooMany();
     const b = await request.json().catch(() => ({}));
     const handle = String(b.handle || '').toLowerCase().trim();
     const u = await userByHandle(env, handle);
-    if (!u) return bad('مفيش حساب بالاسم ده.', 401);
-    if ((await hashPass(String(b.pass || ''), u.s)) !== u.p) return bad('الباسورد غلط.', 401);
+    // نفس الرسالة في الحالتين: ما نعرفش الغريب إذا الاسم موجود ولا لأ
+    if (!u) return bad('الاسم أو الباسورد غلط.', 401);
+    if ((await hashPass(String(b.pass || ''), u.s)) !== u.p) return bad('الاسم أو الباسورد غلط.', 401);
     const sid = await makeSession(env, u.id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
   }
@@ -298,6 +315,8 @@ export async function handleApi(request, env, url, ctx) {
   if (parts[0] === 'video' && parts.length === 2 && m === 'GET') {
     const v = await kv.get(env, 'v:' + parts[1]);
     if (!v) return bad('الفيديو مش موجود.', 404);
+    // الفيديو المخفي (موديريشن) ما يتفتحش من اللينك كمان
+    if (v.hidden) return bad('الفيديو مش متاح.', 404);
     const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
     return json({ video: (await withBadges(env, [pubVideo(v, me, fg, lk)]))[0] });
   }
@@ -407,11 +426,13 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/comment' && m === 'POST') {
+    if (limited('cm:' + me.id, 30, 600e3)) return tooMany();
     const { id, text, to } = await request.json().catch(() => ({}));
     const body = clean(text, 300);
     if (!body) return bad('اكتب تعليق الأول.');
     const v = await kv.get(env, 'v:' + id);
     if (!v) return bad('الفيديو مش موجود.', 404);
+    if (v.hidden) return bad('الفيديو مش متاح.', 404);
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const parent = to ? list.find((x) => x.id === to) : null;
     const c = { id: rid(8), uid: me.id, handle: me.h, name: me.n, text: body, c: now(), lk: [] };
@@ -431,6 +452,7 @@ export async function handleApi(request, env, url, ctx) {
 
   // batched watch stats: one write per video touched
   if (path === '/stats' && m === 'POST') {
+    if (limited('st:' + me.id, 60, 600e3)) return tooMany();
     const b = await request.json().catch(() => ({}));
     const rows = Array.isArray(b.items) ? b.items.slice(0, 20) : [];
     let touched = 0;
@@ -541,7 +563,7 @@ export async function handleApi(request, env, url, ctx) {
     const speed = [0.5, 1, 1.5, 2].includes(Number(b.speed)) ? Number(b.speed) : 1;
     const filter = clean(b.filter, 20);
     const overlay = b.overlay && b.overlay.text
-      ? { text: clean(b.overlay.text, 90), pos: ['top', 'mid', 'bottom'].includes(b.overlay.pos) ? b.overlay.pos : 'bottom', color: clean(b.overlay.color, 12) || '#ffffff' }
+      ? { text: clean(b.overlay.text, 90), pos: ['top', 'mid', 'bottom'].includes(b.overlay.pos) ? b.overlay.pos : 'bottom', color: COLOR_RE.test(String(b.overlay.color || '')) ? String(b.overlay.color) : '#ffffff' }
       : null;
     let duet = null;
     if (b.duetOf) {
@@ -639,6 +661,7 @@ export async function handleApi(request, env, url, ctx) {
 
   // ---------- reports / admin ----------
   if (path === '/report' && m === 'POST') {
+    if (limited('rp:' + me.id, 10, 3600e3)) return tooMany();
     const { vid, reason } = await request.json().catch(() => ({}));
     const v = await kv.get(env, 'v:' + vid);
     if (!v) return bad('الفيديو مش موجود.', 404);
@@ -647,7 +670,9 @@ export async function handleApi(request, env, url, ctx) {
     await queueReport(env, { id: rid(8), vid, uid: me.id, handle: me.h, type: 'user', reason: why, verdict: 'review', category: music ? 'music' : '', music, c: now() });
     if (music) return json({ ok: true, verdict: 'review' });
     const judge = async () => {
-      const mod = await moderate(env, (v.cap || '') + ' | بلاغ: ' + why, v.posterUrl || '');
+      // الحكم على الكابشن نفسه بس، مش على كلام المُبلِّغ — عشان حد ما يقدرش
+      // يخفي فيديو حد تاني بكلام يخلّي الفحص يرفضه.
+      const mod = await moderate(env, v.cap || '', v.posterUrl || '');
       const cur = (await kv.get(env, 'v:' + vid)) || v;
       if (mod.verdict === 'block') { cur.hidden = true; await kv.put(env, 'v:' + vid, cur); }
       const list = (await kv.get(env, 'reps')) || [];
@@ -806,6 +831,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({ items: msgs.slice(-200), user: pubUser(u) });
   }
   if (parts[0] === 'dm' && parts.length === 2 && m === 'POST') {
+    if (limited('dm:' + me.id, 30, 600e3)) return tooMany();
     const other = parts[1];
     if (other === me.id) return bad('مش ممكن تبعت لنفسك.');
     const u = await kv.get(env, 'u:' + other);
@@ -863,6 +889,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/conns' && m === 'GET') {
+    if (limited('cn:' + me.id, 60, 600e3)) return tooMany();
     const handle = String(url.searchParams.get('h') || '').toLowerCase();
     const rawT = String(url.searchParams.get('t') || 'followers');
     const tab = ['following', 'followers', 'friends', 'suggested'].includes(rawT) ? rawT : 'followers';
@@ -939,6 +966,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/search' && m === 'GET') {
+    if (limited('sr:' + me.id, 60, 600e3)) return tooMany();
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
     const sort = url.searchParams.get('sort') || 'rel';
     const date = url.searchParams.get('date') || 'any';

@@ -426,6 +426,12 @@ function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// بدل onerror="" اللي جوه الـ HTML (الـ CSP بيمنعه): نستخبّي أي صورة باظت
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'IMG' && t.hasAttribute('data-hide-on-error')) t.style.display = 'none';
+}, true);
+
 let lastTap = 0, lastTapX = 0, lastTapY = 0;
 function onItemClick(e, v, el) {
   const act = e.target.closest('[data-act]');
@@ -1263,7 +1269,7 @@ function renderDiscover() {
 }
 function cellHtml(v) {
   return `<button class="cell" data-id="${v.id}">
-    <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
+    <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async" data-hide-on-error>
     <span class="cv"><span dir="ltr">▶ ${fmt(v.views)}</span></span></button>`;
 }
 function bindCells(root) {

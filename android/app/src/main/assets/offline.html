@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بلس</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #07070B; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #f2f2f7;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; padding: 32px; box-sizing: border-box;
+  }
+  img { width: 104px; height: 104px; border-radius: 24px; margin-bottom: 26px; }
+  h1 { font-size: 21px; margin: 0 0 10px; font-weight: 700; }
+  p { font-size: 14px; line-height: 1.6; color: #9aa0aa; margin: 0; max-width: 280px; }
+  button {
+    margin-top: 26px; border: 0; border-radius: 14px;
+    background: #FF0004; color: #fff; font-size: 16px; font-weight: 700;
+    padding: 14px 34px; font-family: inherit;
+  }
+  button:active { opacity: .8; }
+  .hint { margin-top: 18px; font-size: 12px; color: #5c6270; }
+</style>
+</head>
+<body>
+  <img src="logo.png" alt="بلس">
+  <h1>مش قادر أوصل لبلس</h1>
+  <p>اتأكد من الإنترنت وجرّب تاني</p>
+  <button onclick="retry()">جرّب تاني</button>
+  <div class="hint" id="hint"></div>
+<script>
+  function retry() {
+    document.getElementById('hint').textContent = 'بحاول أوصل…';
+    try {
+      if (window.PlusBridge && window.PlusBridge.retry) window.PlusBridge.retry();
+      else location.href = 'https://lahza-20n.pages.dev/';
+    } catch (e) {
+      location.href = 'https://lahza-20n.pages.dev/';
+    }
+  }
+</script>
+</body>
+</html>
