@@ -164,6 +164,15 @@ const S = {
     if (d) openDoc(d.dataset.doc);
   });
   $('#q').addEventListener('input', onSearchInput);
+  $('#srBack').addEventListener('click', () => go('feed'));
+  $('#srClear').addEventListener('click', () => {
+    $('#q').value = '';
+    $('#searchOut').hidden = true;
+    $('#gridDiscover').hidden = false;
+    $('#tagList').hidden = false;
+    $('#srClear').hidden = true;
+    renderDiscover();
+  });
   $('#inboxSeg').addEventListener('click', onInboxTab);
   $('#thBack').addEventListener('click', () => go('inbox'));
   $('#thSend').addEventListener('click', sendDm);
@@ -380,6 +389,7 @@ function itemEl(v, i) {
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
       <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
+      ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
     </div>
@@ -899,6 +909,7 @@ async function openAdmin() {
   try {
     const r = await api('/api/admin/queue');
     renderAdmin(r.items || []);
+    loadBeta();
   } catch (e) { $('#admList').innerHTML = '<p class="empty">' + escapeHtml(e.message) + '</p>'; }
 }
 
@@ -923,6 +934,31 @@ function renderAdmin(items) {
       openAdmin();
     } catch (e) { toast(e.message); }
   }));
+}
+
+async function loadBeta() {
+  const box = $('#admBeta');
+  if (!box) return;
+  box.innerHTML = `<p class="empty">بتحمّل…</p>`;
+  let items = [];
+  try { items = (await api('/api/admin/beta')).items || []; } catch { return; }
+  if (!items.length) { box.innerHTML = `<p class="empty">مفيش فيديوهات بيتا دلوقتي.</p>`; return; }
+  box.innerHTML = `<h3 style="margin:12px 0 6px;font-size:14px">فيديوهات البيتا (${items.length})</h3>
+    <p class="hint" style="text-align:start;margin:0 0 8px">علّم على اللي عايز تسيبه، والباقي يتمسح.</p>
+    <div id="betaList">${items.map((v) => `<label class="row" style="gap:10px">
+      <input type="checkbox" data-keep="${v.id}" style="width:20px;height:20px;accent-color:var(--a1)">
+      <div class="body"><div class="t1">@${escapeHtml(v.handle || '')}</div><div class="t2">${escapeHtml((v.cap || '').slice(0, 70))}</div></div>
+    </label>`).join('')}</div>
+    <button class="primary" id="betaPurge" style="margin-top:10px">امسح البيتا ما عدا المعلّم</button>`;
+  $('#betaPurge').addEventListener('click', async () => {
+    const keep = $$('#betaList [data-keep]').filter((c) => c.checked).map((c) => c.dataset.keep);
+    if (!confirm(`هيتمسح ${items.length - keep.length} فيديو، وهتفضل ${keep.length}. متأكد؟`)) return;
+    try {
+      const r = await api('/api/admin/beta/purge', { method: 'POST', body: JSON.stringify({ keep }) });
+      toast(`اتمسح ${r.removed}، فضل ${r.left} فيديو`);
+      loadBeta();
+    } catch (e) { toast(e.message); }
+  });
 }
 
 /* ---------- share ---------- */
@@ -1088,6 +1124,8 @@ async function loadDiscover() {
 let searchT;
 function onSearchInput() {
   const q = $('#q').value.trim();
+  const clr = $('#srClear');
+  if (clr) clr.hidden = !q;
   clearTimeout(searchT);
   if (!q) {
     $('#searchOut').hidden = true;
@@ -1099,37 +1137,91 @@ function onSearchInput() {
   searchT = setTimeout(() => runSearch(q), 320);
 }
 
-async function runSearch(q) {
-  try {
-    const r = await api('/api/search?q=' + encodeURIComponent(q));
-    $('#searchOut').hidden = false;
-    $('#gridDiscover').hidden = true;
-    $('#tagList').hidden = true;
-    const ppl = r.people || [];
-    $('#srPeople').innerHTML = ppl.length
-      ? ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
-          <i class="av" style="${avStyle(u.handle)}">${initial(u.name || u.handle)}</i>
-          <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join('')
-      : '';
-    $$('#srPeople .row').forEach((b2) => b2.addEventListener('click', () => openProfile(b2.dataset.h)));
-    const snds = r.sounds || [];
-    $('#srSounds').innerHTML = snds.length
-      ? snds.map((s2) => `<button class="row" data-snd="${s2.id}">
-          <i class="av" style="${avStyle(s2.title)}">♪</i>
-          <div class="body"><div class="t1">${escapeHtml(s2.title)}</div><div class="t2">${s2.uses || 0} ${t('sound.videosUsing')}</div></div></button>`).join('')
-      : '';
-    $$('#srSounds .row').forEach((b2) => b2.addEventListener('click', () => openSound(b2.dataset.snd)));
-    const vids = r.videos || [];
-    $('#srVideos').innerHTML = vids.map((v) => cellHtml(v)).join('');
-    bindCells($('#srVideos'));
-    if (!ppl.length && !snds.length && !vids.length) {
-      $('#srVideos').innerHTML = `<p class="empty" style="grid-column:1/-1">${t('discover.none')}</p>`;
+let sq = { type: 'all', sort: 'rel', date: 'any', who: 'any', lang: 'any', saved: 0 };
+const SR_TYPES = [['all', 'sr.all'], ['people', 'sr.people'], ['videos', 'sr.videos'], ['sounds', 'sr.sounds'], ['tags', 'sr.tags'], ['comments', 'sr.comments'], ['places', 'sr.places'], ['filters', 'sr.filters']];
+
+function srSection(title, inner, cls) {
+  if (!inner) return '';
+  return `<section class="srSec"><h3>${title}</h3><div class="${cls || 'list'}">${inner}</div></section>`;
+}
+
+// البحث بيفهم لوحده: @ للحسابات، # للهاشتاج، وغير كده كل حاجة مرتبة بالأهمية.
+async function runSearch(raw) {
+  let q = String(raw || '').trim();
+  if (!q) return;
+  let peopleFirst = false;
+  if (q.startsWith('@')) { peopleFirst = true; q = q.slice(1).trim(); }
+  if (q.startsWith('#')) { openTag(q.slice(1).trim().toLowerCase()); return; }
+  if (!q) return;
+  $('#searchOut').hidden = false;
+  $('#gridDiscover').hidden = true;
+  $('#tagList').hidden = true;
+  const body = $('#srBody');
+  body.innerHTML = `<p class="empty">${t('comments.loading')}</p>`;
+  let r;
+  try { r = await api('/api/search?' + new URLSearchParams({ q }).toString()); } catch (e) { body.innerHTML = `<p class="empty">${escapeHtml(e.message)}</p>`; return; }
+  const ppl = r.people || [], snds = r.sounds || [], vids = r.videos || [], tgs = r.tags || [], cms = r.comments || [], pls = r.places || [], fls = r.filters || [];
+  let html = '';
+  if (ppl.length) {
+    html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
+        <i class="av" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}</i>
+        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join(''));
+  }
+  if (!peopleFirst) {
+    if (tgs.length) {
+      html += srSection(`${t('sr.tags')} (${tgs.length})`, tgs.map((x) => `<button class="tagChip" data-tag="${escapeHtml(x.tag)}">#${escapeHtml(x.tag)}<b>${fmt(x.n)}</b></button>`).join(''), 'tagList');
     }
-  } catch (e) { /* keep quiet */ }
+    if (vids.length) {
+      html += srSection(`${t('sr.videos')} (${vids.length})`, vids.map((v) => cellHtml(v)).join(''), 'grid');
+    }
+    if (snds.length) {
+      html += srSection(`${t('sr.sounds')} (${snds.length})`, snds.map((x) => `<button class="row" data-snd="${escapeHtml(x.id)}">
+          <i class="av" style="${avStyle(x.title)}">♪</i>
+          <div class="body"><div class="t1">${escapeHtml(x.title)}</div><div class="t2">${x.uses || 0} ${t('sound.videosUsing')}</div></div></button>`).join(''));
+    }
+    if (pls.length) {
+      html += srSection(`${t('sr.places')} (${pls.length})`, pls.map((x) => `<button class="row" data-place="${escapeHtml(x.place)}">
+          <i class="av" style="${avStyle(x.place)}">◉</i>
+          <div class="body"><div class="t1">${escapeHtml(x.place)}</div><div class="t2">${x.n} ${t('sr.videos')}</div></div></button>`).join(''));
+    }
+    if (fls.length) {
+      html += srSection(`${t('sr.filters')} (${fls.length})`, fls.map((x) => `<button class="row" data-flt="${escapeHtml(x.name)}">
+          <i class="av" style="${avStyle(x.name)}">◐</i>
+          <div class="body"><div class="t1">${escapeHtml(x.name)}</div><div class="t2">${x.n} ${t('sr.videos')}</div></div></button>`).join(''));
+    }
+    if (cms.length) {
+      html += srSection(`${t('sr.comments')} (${cms.length})`, cms.map((x) => `<button class="row" data-cmt="${escapeHtml(x.vid)}">
+          <i class="av" style="${avStyle(x.handle)}">${initial(x.name || x.handle)}</i>
+          <div class="body"><div class="t1">${escapeHtml(x.text)}</div><div class="t2">@${escapeHtml(x.handle)}</div></div></button>`).join(''));
+    }
+  }
+  if (!html) html = `<p class="empty">${t('discover.none')}</p>`;
+  body.innerHTML = html;
+  $$('#srBody [data-h]').forEach((b) => b.addEventListener('click', () => openProfile(b.dataset.h)));
+  $$('#srBody [data-tag]').forEach((b) => b.addEventListener('click', () => openTag(b.dataset.tag)));
+  $$('#srBody [data-snd]').forEach((b) => b.addEventListener('click', () => openSound(b.dataset.snd)));
+  $$('#srBody [data-place]').forEach((b) => b.addEventListener('click', () => { $('#q').value = b.dataset.place; runSearch(b.dataset.place); }));
+  $$('#srBody [data-flt]').forEach((b) => b.addEventListener('click', () => { $('#q').value = b.dataset.flt; runSearch(b.dataset.flt); }));
+  $$('#srBody [data-cmt]').forEach((b) => b.addEventListener('click', () => focusVideo(b.dataset.cmt)));
+  bindCells($('#srBody'));
+}
+
+async function loadTrending() {
+  try {
+    const r = await api('/api/trending-searches');
+    const items = (r.items || []).filter((x) => x.n > 0).slice(0, 8);
+    const row = $('#trendRow');
+    if (!row) return;
+    row.innerHTML = items.length
+      ? `<span class="srLabel">${t('sr.trending')}</span>` + items.map((x) => `<button class="srChip" data-trend="${escapeHtml(x.q)}">${escapeHtml(x.q)}</button>`).join('')
+      : '';
+    $$('#trendRow [data-trend]').forEach((b) => b.addEventListener('click', () => { $('#q').value = b.dataset.trend; runSearch(b.dataset.trend); }));
+  } catch {}
 }
 
 function renderDiscover() {
   if (!discoverCache) return;
+  loadTrending();
   const q = $('#q').value.trim().toLowerCase();
   const tags = discoverCache.tags.filter((t) => !q || t.tag.includes(q.replace(/^#/, '')));
   $('#tagList').innerHTML = tags.map((t) => `<button class="tagChip" data-tag="${t.tag}">#${t.tag}<b>${fmt(t.n)}</b></button>`).join('');
@@ -1376,7 +1468,7 @@ async function onPickFile(e) {
 
 async function useFile(file) {
   $('#composer').hidden = false;
-  const MAX = 40 * 1024 * 1024;
+  const MAX = 95 * 1024 * 1024;
   if (file.size > MAX) {
     $('#cHint').textContent = t('composer.tooBig');
     return;
@@ -1384,7 +1476,7 @@ async function useFile(file) {
   $('#cHint').textContent = t('composer.uploading');
   try {
     const meta = await probe(file);
-    if (meta.dur > 125) { $('#cHint').textContent = t('composer.tooLong'); return; }
+    if (meta.dur > 3600) { $('#cHint').textContent = t('composer.tooLong'); return; }
     const poster = await makePoster(file);
     S.pending = { file, poster, ...meta };
     const pv = $('#cPrev');
@@ -1655,6 +1747,8 @@ async function publish() {
       body: JSON.stringify({
         caption: $('#cCap').value,
         labels: ($('#cLabels') && $('#cLabels').value) || '',
+        place: ($('#cPlace') && $('#cPlace').value) || '',
+        teacher: ($('#cTeacher') && $('#cTeacher').value) || '',
         trim: S.edit.trim,
         speed: S.edit.speed,
         filter: S.edit.filter,
@@ -1783,7 +1877,7 @@ function toggleRec() {
   REC.timer = setInterval(() => {
     const ms = Date.now() - REC.t0;
     $('#recTime').textContent = fmtTime(ms);
-    if (ms > 120000) stopRec();
+    if (ms > 600000) stopRec();
   }, 250);
 }
 
@@ -1804,7 +1898,7 @@ async function onRecStopped() {
   if (!blob.size) { toast(t('rec.empty')); return; }
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
   const file = new File([blob], 'rec.' + ext, { type });
-  if (blob.size > 40 * 1024 * 1024) { toast('التسجيل أكبر من ٤٠ ميجا، صوّر مقطع أقصر'); return; }
+  if (blob.size > 95 * 1024 * 1024) { toast(t('composer.tooBig')); return; }
   await useFile(file);
 }
 

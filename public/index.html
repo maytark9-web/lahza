@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Plus — فيديو قصير</title>
+<title>Plus — فيديوهات تعليمية قصيرة</title>
 <meta name="theme-color" content="#07070B">
-<meta name="description" content="Plus — منصة فيديو قصير: ارفع مقطعك، شوف اللي يعجبك، وتابع اللي بتحبه.">
+<meta name="description" content="Plus — منصة فيديوهات تعليمية قصيرة: دروس من المدرّسين، وشروحات قصيرة تتفرج عليها في دقايق.">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -66,15 +66,22 @@
   </section>
 
   <section id="vDiscover" class="view" hidden>
-    <header class="pageHead"><h1 data-i18n="discover.title">اكتشف</h1></header>
-    <div class="searchWrap">
-      <input id="q" placeholder="دوّر على ناس أو فيديو أو صوت" data-i18n-ph="discover.search" inputmode="search">
+    <div class="srBar">
+      <button id="srBack" class="srBack" aria-label="رجوع">
+        <svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg>
+      </button>
+      <div class="srField">
+        <svg class="srIco" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>
+        <input id="q" placeholder="دوّر على حساب، درس، صوت، هاشتاج…" data-i18n-ph="discover.search" inputmode="search">
+        <button id="srClear" class="srClear" aria-label="مسح" hidden>
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
     </div>
+    <div id="trendRow" class="srChips srTrend"></div>
     <div id="tagList" class="tagList"></div>
     <div id="searchOut" hidden>
-      <div id="srPeople" class="list"></div>
-      <div id="srSounds" class="list"></div>
-      <div id="srVideos" class="grid"></div>
+      <div id="srBody"></div>
     </div>
     <div id="gridDiscover" class="grid"></div>
   </section>
@@ -124,6 +131,7 @@
       <h1>لوحة المراجعة</h1>
     </header>
     <div id="admList" class="list"></div>
+    <div id="admBeta" class="list" style="padding:0 14px 24px"></div>
   </section>
 
   <section id="vProfile" class="view" hidden>
@@ -165,6 +173,8 @@
       </div>
       <div id="cEdit" hidden>
         <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><span id="cDur" class="chip"></span></div>
+        <label class="fld"><span data-i18n="composer.teacher">اسم المدرّس (اختياري)</span><input id="cTeacher" placeholder="مثال: أ. محمد سعيد" data-i18n-ph="composer.teacherPh"></label>
+        <label class="fld"><span data-i18n="composer.place">المكان (اختياري)</span><input id="cPlace" placeholder="مثال: القاهرة، الزمالك" data-i18n-ph="composer.placePh"></label>
         <label class="fld"><span data-i18n="composer.labels">كلمات البحث (اختياري)</span><input id="cLabels" placeholder="مثال: قبعة سوداء، تيشيرت جرافيك — افصل بفاصلة" data-i18n-ph="composer.labelsPh"></label>
         <label class="fld"><span data-i18n="composer.caption">الكلام على الفيديو</span><textarea id="cCap" rows="3" placeholder="اكتب حاجة… واستخدم #هاشتاج" data-i18n-ph="composer.captionPh"></textarea></label>
         <div id="cTags" class="tags"></div>

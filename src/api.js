@@ -3,7 +3,7 @@ import {
   putAsset, dropRelease, clean, tagsOf, HANDLE_RE,
 } from './lib.js';
 
-const MAX_MB = 40;
+const MAX_MB = 2048; // 2 جيجا للفيديو الواحد
 const VINDEX = 'vl'; // array of video ids, newest first
 
 async function userByHandle(env, handle) {
@@ -67,6 +67,9 @@ function pubVideo(v, me, follows, likedSet) {
     cap: v.cap || '',
     tags: v.tags || [],
     sl: v.sl || [],
+    pl: v.pl || '',
+    tn: v.tn || '',
+    beta: !!v.beta,
     c: v.c,
     d: v.d || 0,
     w: v.w || 0,
@@ -444,6 +447,8 @@ export async function handleApi(request, env, url, ctx) {
     if (!p.file) return bad('الفيديو ما اترفعش كامل.');
     const b = await request.json().catch(() => ({}));
     const cap = clean(b.caption, 300);
+    const place = clean(String(b.place || ''), 40);
+    const teacher = clean(String(b.teacher || ''), 40);
     const labels = (Array.isArray(b.labels) ? b.labels : String(b.labels || '').split(','))
       .map((x) => clean(String(x || ''), 40))
       .filter(Boolean)
@@ -469,7 +474,7 @@ export async function handleApi(request, env, url, ctx) {
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
       cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
-      trim, speed, filter, overlay, sound, duet, sl: labels,
+      trim, speed, filter, overlay, sound, duet, sl: labels, pl: place, tn: teacher, beta: b.beta === true,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };
     await kv.put(env, 'v:' + id, v);
@@ -769,7 +774,25 @@ export async function handleApi(request, env, url, ctx) {
 
   if (path === '/search' && m === 'GET') {
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
-    if (!q) return json({ people: [], videos: [], sounds: [] });
+    const sort = url.searchParams.get('sort') || 'rel';
+    const date = url.searchParams.get('date') || 'any';
+    const who = url.searchParams.get('who') || 'any';
+    const lang = url.searchParams.get('lang') || 'any';
+    const savedOnly = url.searchParams.get('saved') === '1';
+    const empty = { q, people: [], videos: [], sounds: [], tags: [], comments: [], places: [], filters: [] };
+    if (!q) return json(empty);
+    // كل بحث بيتسجل عشان «الأكثر بحثًا» يبقى من بحث ناس حقيقية
+    try {
+      const key = 'sq:' + q.slice(0, 40);
+      const n = Number((await kv.get(env, key)) || 0) + 1;
+      await kv.put(env, key, n);
+    } catch {}
+    const hasAr = /[\u0600-\u06FF]/.test(q);
+    const nowMs = Date.now();
+    const since = date === 'day' ? nowMs - 864e5 : date === 'week' ? nowMs - 6048e5 : date === 'month' ? nowMs - 2592e6 : 0;
+
+    // ---------- حسابات ----------
+    const [fg, lk, sv] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id), savedOf(env, me.id)]);
     const people = [];
     const seenH = new Set();
     let cursor;
@@ -777,31 +800,134 @@ export async function handleApi(request, env, url, ctx) {
       const listed = await env.KV.list({ prefix: 'h:', cursor, limit: 1000 });
       for (const k of listed.keys) {
         const handle = k.name.slice(2);
-        if (seenH.has(handle) || !handle.includes(q)) continue;
+        if (seenH.has(handle)) continue;
         seenH.add(handle);
         const u = await userByHandle(env, handle);
-        if (u) people.push(pubUser(u));
+        if (!u) continue;
+        const nameHit = (u.n || '').toLowerCase().includes(q);
+        if (!handle.includes(q) && !nameHit) continue;
+        if (who === 'following' && !fg.has(u.id)) continue;
+        people.push(pubUser(u));
         if (people.length >= 12) break;
       }
       if (listed.list_complete || people.length >= 12) break;
       cursor = listed.cursor;
     }
+
+    // ---------- فيديوهات ----------
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 300);
     const docs = await videoDocs(env, ids);
-    const [fg, lk] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id)]);
     const blocked = new Set((await kv.get(env, 'blk:' + me.id)) || []);
-    const videos = docs
-      .filter((v) => !v.hidden && !blocked.has(v.uid) && ((v.cap || '').toLowerCase().includes(q) || (v.tags || []).some((x) => x.includes(q)) || (v.sl || []).some((x) => x.toLowerCase().includes(q)) || (v.handle || '').includes(q)))
-      .slice(0, 30)
-      .map((v) => pubVideo(v, me, fg, lk));
+    const hit = docs.filter((v) => {
+      if (v.hidden || blocked.has(v.uid)) return false;
+      const inText = (v.cap || '').toLowerCase().includes(q)
+        || (v.tags || []).some((x) => x.includes(q))
+        || (v.sl || []).some((x) => x.toLowerCase().includes(q))
+        || (v.pl || '').toLowerCase().includes(q)
+        || (v.handle || '').includes(q);
+      if (!inText) return false;
+      if (since && (v.c || 0) < since) return false;
+      if (who === 'following' && !fg.has(v.uid)) return false;
+      if (savedOnly && !sv.has(v.id)) return false;
+      if (lang === 'ar' && !/[\u0600-\u06FF]/.test(v.cap || '')) return false;
+      if (lang === 'en' && /[\u0600-\u06FF]/.test(v.cap || '')) return false;
+      return true;
+    });
+    const score = (v) => {
+      if (sort === 'views') return (v.st && v.st.v) || 0;
+      if (sort === 'likes') return (v.lk || []).length;
+      if (sort === 'new') return v.c || 0;
+      return ((v.lk || []).length * 3) + ((v.st && v.st.v) || 0) + ((v.c || 0) / 1e10);
+    };
+    const videos = hit.slice().sort((a, b) => score(b) - score(a)).slice(0, 30).map((v) => pubVideo(v, me, fg, lk));
+
+    // ---------- أصوات ----------
     const sids = (await kv.get(env, 'snds')) || [];
-    const sounds = [];
-    for (const sid of sids.slice(0, 120)) {
-      const snd = await kv.get(env, 'snd:' + sid);
-      if (snd && (snd.title || '').toLowerCase().includes(q)) sounds.push({ id: snd.id, title: snd.title, uses: snd.uses || 0, handle: snd.handle });
-      if (sounds.length >= 12) break;
+    const sndDocs = await Promise.all(sids.slice(0, 120).map((sid) => kv.get(env, 'snd:' + sid)));
+    const sounds = sndDocs
+      .filter((snd) => snd && ((snd.title || '').toLowerCase().includes(q) || (snd.handle || '').includes(q)))
+      .slice(0, 12)
+      .map((snd) => ({ id: snd.id, title: snd.title, uses: snd.uses || 0, handle: snd.handle }));
+
+    // ---------- هاشتاجات وأماكن وفلاتر ----------
+    const tagMap = new Map();
+    const placeMap = new Map();
+    const filterMap = new Map();
+    for (const v of hit) {
+      for (const t of v.tags || []) if (t.includes(q)) tagMap.set(t, (tagMap.get(t) || 0) + 1);
+      if (v.pl) placeMap.set(v.pl, (placeMap.get(v.pl) || 0) + 1);
+      if (v.filter) filterMap.set(v.filter, (filterMap.get(v.filter) || 0) + 1);
     }
-    return json({ people, videos, sounds });
+    // حتى لو مفيش فيديو بالكلمة، الهاشتاجات والأماكن اللي فيها الكلمة تظهر
+    for (const v of docs) {
+      for (const t of v.tags || []) if (t.includes(q)) tagMap.set(t, (tagMap.get(t) || 0) + 1);
+      if (v.pl && v.pl.toLowerCase().includes(q)) placeMap.set(v.pl, (placeMap.get(v.pl) || 0) + 1);
+      if (v.filter && v.filter.toLowerCase().includes(q)) filterMap.set(v.filter, (filterMap.get(v.filter) || 0) + 1);
+    }
+    const tags = [...tagMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, n]) => ({ tag, n }));
+    const places = [...placeMap.entries()].slice(0, 10).map(([place, n]) => ({ place, n }));
+    const filters = [...filterMap.entries()].slice(0, 10).map(([name, n]) => ({ name, n }));
+
+    // ---------- تعليقات ----------
+    const comments = [];
+    if (q.length >= 2) {
+      const cmLists = await Promise.all(docs.slice(0, 60).map((v) => kv.get(env, 'cm:' + v.id)));
+      for (let i = 0; i < cmLists.length && comments.length < 10; i++) {
+        const list = cmLists[i] || [];
+        const vid = docs[i].id;
+        for (const c of list) {
+          if (!(c.text || '').toLowerCase().includes(q)) continue;
+          comments.push({ vid, handle: c.handle, name: c.name || c.handle, text: c.text, c: c.c });
+          if (comments.length >= 10) break;
+        }
+      }
+    }
+
+    return json({ q, people, videos, sounds, tags, places, filters, comments });
+  }
+
+  if (path === '/trending-searches' && m === 'GET') {
+    const listed = await env.KV.list({ prefix: 'sq:', limit: 1000 });
+    const rows = [];
+    for (const k of listed.keys) {
+      const n = Number((await kv.get(env, k.name)) || 0);
+      rows.push({ q: k.name.slice(3), n });
+    }
+    rows.sort((a, b) => b.n - a.n);
+    return json({ items: rows.slice(0, 10) });
+  }
+
+  if (path === '/admin/beta' && m === 'GET') {
+    const admin = await kv.get(env, 'admin');
+    if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
+    const ids = (await kv.get(env, VINDEX)) || [];
+    const docs = await videoDocs(env, ids.slice(0, 300));
+    const items = docs.filter((v) => v.beta).map((v) => ({ id: v.id, handle: v.handle, cap: v.cap || '', c: v.c, poster: !!v.poster }));
+    return json({ items });
+  }
+
+  if (path === '/admin/beta/purge' && m === 'POST') {
+    const admin = await kv.get(env, 'admin');
+    if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
+    const b = await request.json().catch(() => ({}));
+    const keep = new Set(Array.isArray(b.keep) ? b.keep : []);
+    const ids = (await kv.get(env, VINDEX)) || [];
+    const docs = await videoDocs(env, ids.slice(0, 300));
+    const gone = docs.filter((v) => v.beta && !keep.has(v.id)).map((v) => v.id);
+    const uvCache = new Map();
+    for (const id of gone) {
+      const v = await kv.get(env, 'v:' + id);
+      if (!v) continue;
+      await kv.del(env, 'v:' + id);
+      if (!uvCache.has(v.uid)) uvCache.set(v.uid, (await kv.get(env, 'uv:' + v.uid)) || []);
+      uvCache.set(v.uid, uvCache.get(v.uid).filter((x) => x !== id));
+      await Promise.all([kv.del(env, 'cm:' + id), kv.del(env, 'L:' + id), kv.del(env, 'C:' + id), kv.del(env, 'V:' + id), kv.del(env, 'S:' + id)]);
+      await dropRelease(env, 'v-' + id);
+    }
+    for (const [uid, list] of uvCache) await kv.put(env, 'uv:' + uid, list);
+    const rest = ids.filter((x) => !gone.includes(x));
+    await kv.put(env, VINDEX, rest);
+    return json({ removed: gone.length, left: rest.length });
   }
 
   if (path === '/tag' && m === 'GET') {
