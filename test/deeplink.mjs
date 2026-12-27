@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+const B='https://lahza-20n.pages.dev';
+const UA='Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+const lg=await fetch(B+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:'sea2078',pass:'test1234'})});
+const ck=(lg.headers.get('set-cookie')||'').split(';')[0]; const [n1,...r1]=ck.split('=');
+const browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--disable-dev-shm-usage','--mute-audio']});
+const page=await browser.newPage();
+await page.setUserAgent(UA);
+await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+await page.setCookie({name:n1,value:r1.join('='),domain:'lahza-20n.pages.dev',path:'/'});
+await page.goto(B+'/?u=plus',{waitUntil:'networkidle2'});
+await new Promise(r=>setTimeout(r,2500));
+await page.evaluate(()=>{ const b=[...document.querySelectorAll('button')].find(x=>/سيبها دلوقتي/.test(x.textContent)); if(b) b.click(); });
+await new Promise(r=>setTimeout(r,900));
+const st=await page.evaluate(()=>({name:document.querySelector('#pName')?.textContent, handle:document.querySelector('#pHandle')?.textContent, view:document.querySelector('#vProfile')?.hidden===false}));
+console.log('deep link ?u=plus →', JSON.stringify(st));
+await browser.close();

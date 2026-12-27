@@ -14,6 +14,7 @@ async function userByHandle(env, handle) {
 
 function badgeOf(u) {
   if (!u) return null;
+  if (u.bm === 'gold' || u.bm === 'blue' || u.bm === 'black') return u.bm;
   const fc = u.fc || 0;
   return u.gold ? 'gold' : fc >= 10000 ? 'blue' : fc >= 1000 ? 'black' : null;
 }

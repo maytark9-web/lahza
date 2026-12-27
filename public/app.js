@@ -247,7 +247,9 @@ async function enter(user, following) {
   clearInterval(S.badgeTimer);
   S.badgeTimer = setInterval(refreshBadge, 45000);
   const qv = new URLSearchParams(location.search).get('v');
-  if (qv) focusVideo(qv);
+  const qu = new URLSearchParams(location.search).get('u');
+  if (qu) openProfile(qu.replace(/^@/, ''));
+  else if (qv) focusVideo(qv);
 }
 
 /* ---------- nav ---------- */
