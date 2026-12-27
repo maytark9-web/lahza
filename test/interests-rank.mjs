@@ -1,0 +1,14 @@
+import { buildSignals, score } from '../public/rank.js';
+const now = Date.now();
+const mk = (id, tags) => ({ id, uid: 'u' + id, tags, c: now - 3.6e6, views: 10, likes: 1, completes: 2, comments: 0 });
+const a = mk('1', ['طبخ']);
+const b = mk('2', ['جيمنج']);
+let fail = 0;
+const ok = (n, c, d = '') => { console.log((c ? 'PASS  ' : 'FAIL  ') + n + (d ? '  — ' + d : '')); if (!c) fail++; };
+const none = buildSignals([], []);
+const withInt = buildSignals([], [], ['جيمنج']);
+ok('من غير اهتمامات الجيمنج مش متقدّم', score(b, none, now) <= score(a, none, now) + 0.001);
+ok('باهتمام جيمنج بقى متقدّم', score(b, withInt, now) > score(a, withInt, now), JSON.stringify({ a: score(a, withInt, now).toFixed(2), b: score(b, withInt, now).toFixed(2) }));
+ok('الاهتمام مش بيأثر على فيديو تاني', Math.abs(score(a, none, now) - score(a, withInt, now)) < 0.001);
+console.log(fail ? `\n${fail} فشل` : '\nكله نجح');
+process.exit(fail ? 1 : 0);

@@ -2,7 +2,7 @@
 
 const HALF_LIFE_H = 72;
 
-export function buildSignals(history, followingIds) {
+export function buildSignals(history, followingIds, interests) {
   const tagW = new Map();
   const authorW = new Map();
   const seen = new Set();
@@ -18,11 +18,13 @@ export function buildSignals(history, followingIds) {
   const maxTag = Math.max(1, ...tagW.values());
   const maxAuth = Math.max(1, ...authorW.values());
   const following = new Set(followingIds || []);
+  const ints = new Set((interests || []).map((x) => String(x).toLowerCase()));
   return {
     seen: (id) => seen.has(id),
     tag: (t) => (tagW.get(t) || 0) / maxTag,
     author: (u) => (authorW.get(u) || 0) / maxAuth,
     following: (u) => following.has(u),
+    interest: (t) => ints.has(String(t).toLowerCase()),
     known: history.length,
   };
 }
@@ -41,6 +43,7 @@ export function score(v, sig, now) {
     s += tagAff * 2.6;
     s += sig.author(v.uid) * 1.8;
     if (sig.following(v.uid)) s += 0.9;
+    if (sig.interest && (v.tags || []).some((t) => sig.interest(t))) s += 1.5;
     if (sig.seen(v.id)) s -= 5.5;
   }
   if (v.mine) s += 0.15;

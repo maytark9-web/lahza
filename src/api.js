@@ -14,7 +14,7 @@ async function userByHandle(env, handle) {
 
 function pubUser(u) {
   if (!u) return null;
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0 };
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -298,6 +298,18 @@ export async function handleApi(request, env, url, ctx) {
     ]);
     if (on) await pushNotif(env, uid, { type: 'follow', from: { uid: me.id, handle: me.h, name: me.n } });
     return json({ following: !!on, followers: theirs.size });
+  }
+
+  if (path === '/interests' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const tags = (Array.isArray(b.tags) ? b.tags : [])
+      .map((x) => clean(String(x || ''), 24).replace(/^#/, '').trim())
+      .filter(Boolean)
+      .slice(0, 12);
+    me.int = tags;
+    me.intAsked = 1;
+    await kv.put(env, 'u:' + me.id, me);
+    return json({ user: pubUser(me), interests: tags });
   }
 
   if (path === '/clike' && m === 'POST') {

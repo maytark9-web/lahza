@@ -2,6 +2,12 @@
 export const L = {
   ar: {
     'feed.save': 'حفظ',
+    'int.title': 'إيه اللي بيعجبك؟',
+    'int.sub': 'اختار مواضيع عشان أول فيد يبقى على مزاجك.',
+    'int.go': 'يلا بينا',
+    'int.done': 'ظبطنا الفيد على اهتماماتك',
+    'int.pickOne': 'اختار موضوع واحد على الأقل',
+    'int.skip': 'سيبها دلوقتي',
     'comments.reply': 'رد',
     'comments.to': 'رد على',
     'comments.like': 'إعجاب بالتعليق',
@@ -140,6 +146,12 @@ export const L = {
   },
   en: {
     'feed.save': 'Save',
+    'int.title': 'What do you like?',
+    'int.sub': 'Pick a few topics so your first feed fits you.',
+    'int.go': 'Start watching',
+    'int.done': 'Your feed now follows your interests',
+    'int.pickOne': 'Pick at least one topic',
+    'int.skip': 'Skip for now',
     'comments.reply': 'Reply',
     'comments.to': 'Reply to',
     'comments.like': 'Like this comment',

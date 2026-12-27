@@ -215,6 +215,7 @@ async function enter(user, following) {
   $('#auth').hidden = true;
   go('feed');
   await loadFeed();
+  askInterests();
   refreshBadge();
   refreshSaved();
   clearInterval(S.badgeTimer);
@@ -260,7 +261,7 @@ async function loadFeed() {
 function ranked() {
   const now = Date.now();
   if (S.tab === 'following') return rankFollowing(S.items, S.following);
-  const sig = buildSignals(S.history, S.following);
+  const sig = buildSignals(S.history, S.following, S.me && S.me.int);
   return rankForYou(S.items, sig, now);
 }
 
@@ -286,6 +287,48 @@ function renderFeed() {
   S.list = list;
   appendItems(12);
   observe();
+}
+
+const TOPICS = ['رياضة', 'طبخ', 'كوميديا', 'جيمنج', 'موسيقى', 'تقنية', 'موضة', 'سفر', 'سيارات', 'حيوانات', 'دراسة', 'أخبار'];
+function askInterests() {
+  if (!S.me || S.me.intDone) return;
+  if (document.querySelector('#intSheet')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'sheetWrap';
+  wrap.id = 'intSheet';
+  wrap.innerHTML = `<div class="sheet">
+    <div class="sheetGrip"></div>
+    <h2>${t('int.title')}</h2>
+    <p class="fine" style="margin:2px 0 12px">${t('int.sub')}</p>
+    <div class="intChips">${TOPICS.map((x) => `<button class="tagChip" data-int="${x}">#${x}</button>`).join('')}</div>
+    <button class="primary" id="intGo" style="margin-top:14px">${t('int.go')}</button>
+    <button class="ghostX" id="intSkip">${t('int.skip')}</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  const picked = new Set();
+  wrap.addEventListener('click', async (e) => {
+    const c = e.target.closest('[data-int]');
+    if (c) {
+      const k = c.dataset.int;
+      if (picked.has(k)) { picked.delete(k); c.classList.remove('on'); } else { picked.add(k); c.classList.add('on'); }
+      return;
+    }
+    if (e.target.closest('#intSkip')) {
+      try { const r = await api('/api/interests', { method: 'POST', body: JSON.stringify({ tags: [] }) }); S.me = r.user || S.me; } catch {}
+      wrap.remove();
+      return;
+    }
+    if (e.target.closest('#intGo')) {
+      if (!picked.size) { toast(t('int.pickOne')); return; }
+      try {
+        const r = await api('/api/interests', { method: 'POST', body: JSON.stringify({ tags: [...picked] }) });
+        S.me = r.user || S.me;
+      } catch (er) { toast(er.message); }
+      wrap.remove();
+      renderFeed();
+      toast(t('int.done'));
+    }
+  });
 }
 
 function appendItems(n) {
