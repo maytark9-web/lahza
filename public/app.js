@@ -357,6 +357,7 @@ function itemEl(v, i) {
   if (v.duet) el.classList.add('duetItem');
   const tags = (v.tags || []).map((t) => `<button data-tag="${t}">#${t}</button>`).join('');
   const chipList = (v.sl && v.sl.length ? v.sl : (v.tags || []).slice(0, 2)).slice(0, 5);
+  const landscape = !!(v.w && v.h && v.w > v.h);
   const chips = chipList.map((q) => `<button class="chipSearch" data-search="${escapeHtml(q)}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>${t('feed.searchChip')} ${escapeHtml(q)}</button>`).join('');
   el.innerHTML = `
     <div class="poster" style="background-image:url('/poster/${v.id}')"></div>
@@ -375,8 +376,8 @@ function itemEl(v, i) {
         <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="#fff" stroke="none"/></svg></button>
     </div>
     ${chips ? `<div class="chips">${chips}</div>` : ''}
-    <button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
-      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>
+    ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
       <a class="who" data-act="prof"><i class="av" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}</i>@${v.handle}</a>
       <p class="cap">${escapeHtml(v.cap)}</p>
