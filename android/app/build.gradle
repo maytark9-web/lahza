@@ -10,8 +10,8 @@ android {
         applicationId "ai.maytark.plus"
         minSdk 24
         targetSdk 33
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 3
+        versionName "1.0.2"
     }
 
     signingConfigs {
@@ -29,12 +29,12 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // ممنوع أي توقيع تجريبي: لو المفتاح مش موجود البناء يفشل بدل ما يطلع APK مش هيتثبت
             def ks = System.getenv("PLUS_KEYSTORE")
-            if (ks != null && file(ks).exists()) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
+            if (ks == null || !file(ks).exists()) {
+                throw new GradleException("PLUS_KEYSTORE مش متظبط: مفيش بناء release من غير مفتاح بلس")
             }
+            signingConfig signingConfigs.release
         }
     }
 
