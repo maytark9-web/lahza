@@ -397,3 +397,13 @@ h2{font-size:17px}
 
 /* ---------- تنبيه داخل شاشة النشر ---------- */
 .cDaily{background:rgba(255,0,4,.10);border:1px solid rgba(255,0,4,.35);color:#ffd9da;border-radius:14px;padding:12px 14px;margin:10px 0 4px;font-size:13px;line-height:1.6}
+
+/* ---------- الإعدادات ---------- */
+.setH{font-size:13px;color:var(--dim);margin:22px 0 8px;font-weight:700}
+#vSettings .docBody{padding-bottom:40px}
+.chips [data-val].on{background:var(--a1);color:#fff;border-color:var(--a1)}
+
+/* settings chips inline */
+#setBody .chips{position:static;inset:auto;bottom:auto;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;margin:8px 0 16px;z-index:auto}
+#setBody .chips button{flex:0 0 auto}
+#vSettings .docBody{padding:0 16px 40px}

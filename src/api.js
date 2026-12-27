@@ -25,7 +25,8 @@ const dbOn = (env) => !!(env && env.DB);
 const rowToUser = (r) => (r ? {
   id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
   hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
-  phone: r.phone, email: r.email,
+  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who,
+  prefs: (() => { try { return r.prefs ? JSON.parse(r.prefs) : {}; } catch (e) { return {}; } })(),
 } : null);
 
 async function userById(env, uid) {
@@ -100,15 +101,17 @@ async function saveUser(env, u) {
   if (dbOn(env)) {
     try {
       await env.DB.prepare(
-        `INSERT INTO users (id,handle,name,salt,pass,bio,av,hue,created,fc,bm,dg,banned,warns,phone,email)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        `INSERT INTO users (id,handle,name,salt,pass,bio,av,hue,created,fc,bm,dg,banned,warns,phone,email,priv,cmt_who,dm_who,prefs)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET handle=excluded.handle, name=excluded.name, salt=excluded.salt,
            pass=excluded.pass, bio=excluded.bio, av=excluded.av, hue=excluded.hue, created=excluded.created,
            fc=excluded.fc, bm=excluded.bm, dg=excluded.dg, banned=excluded.banned, warns=excluded.warns,
-           phone=excluded.phone, email=excluded.email`
+           phone=excluded.phone, email=excluded.email, priv=excluded.priv,
+           cmt_who=excluded.cmt_who, dm_who=excluded.dm_who, prefs=excluded.prefs`
       ).bind(u.id, u.h, u.n || '', u.s || '', u.p || '', u.bio || '', u.av || '', u.hue || 0, u.c || 0,
         u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0,
-        u.phone || null, u.email || null).run();
+        u.phone || null, u.email || null, u.priv ? 1 : 0, u.cmt_who || 'all', u.dm_who || 'all',
+        u.prefs ? JSON.stringify(u.prefs) : null).run();
       return 'd1';
     } catch (e) {}
   }
@@ -533,6 +536,12 @@ export async function handleApi(request, env, url, ctx) {
     if (!body) return bad('اكتب تعليق الأول.');
     const v = await kv.get(env, 'v:' + id);
     if (!v) return bad('الفيديو مش موجود.', 404);
+    // كلمات محظورة عند صاحب الفيديو
+    const owner = v.uid ? await userById(env, v.uid) : null;
+    const words = (owner && owner.prefs && Array.isArray(owner.prefs.keywords)) ? owner.prefs.keywords : [];
+    if (words.length && words.some((w) => w && body.toLowerCase().includes(String(w).toLowerCase()))) {
+      return bad('التعليق فيه كلمة صاحب الفيديو مش بيقبلها.');
+    }
     if (v.hidden) return bad('الفيديو مش متاح.', 404);
     const list = (await kv.get(env, 'cm:' + id)) || [];
     const parent = to ? list.find((x) => x.id === to) : null;
@@ -958,6 +967,72 @@ export async function handleApi(request, env, url, ctx) {
     await bump(me.id, other, { handle: u.h, name: u.n }, false);
     await bump(other, me.id, { handle: me.h, name: me.n }, true);
     return json({ message: msg });
+  }
+
+  // ---------- الإعدادات ----------
+  if (path === '/settings' && m === 'GET') {
+    return json({
+      priv: !!me.priv,
+      cmt: me.cmt_who || 'all',
+      dm: me.dm_who || 'all',
+      prefs: (me.prefs && typeof me.prefs === 'object') ? me.prefs : {},
+      phone: me.phone || '',
+      email: me.email || '',
+    });
+  }
+
+  if (path === '/export' && m === 'GET') {
+    const uv = (await kv.get(env, 'uv:' + me.id)) || [];
+    const docs = await videoDocs(env, uv.slice(0, 200));
+    return json({
+      exportedAt: new Date().toISOString(),
+      account: { id: me.id, handle: me.h, name: me.n, bio: me.bio || '', created: me.c, phone: me.phone || '', email: me.email || '' },
+      settings: { priv: !!me.priv, comments: me.cmt_who || 'all', messages: me.dm_who || 'all', prefs: me.prefs || {} },
+      videos: docs.map((v) => ({ id: v.id, caption: v.cap, created: v.c, duration: v.d, likes: (v.lk || []).length })),
+    });
+  }
+
+  if (path === '/settings' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    if (b.name !== undefined) {
+      const nm = clean(b.name, 40);
+      if (!nm) return bad('الاسم مش فاضي.');
+      me.n = nm;
+    }
+    if (b.handle !== undefined) {
+      const nh = String(b.handle || '').toLowerCase().trim();
+      if (!HANDLE_RE.test(nh)) return bad('اسم المستخدم لازم يكون 3–20 حرف إنجليزي أو رقم أو _ .');
+      if (nh !== me.h) {
+        const taken = await userByHandle(env, nh);
+        if (taken && taken.id !== me.id) return bad('اسم المستخدم ده محجوز، جرّب غيره.');
+        me.h = nh;
+      }
+    }
+    if (b.bio !== undefined) me.bio = clean(b.bio, 160);
+    if (b.phone !== undefined) {
+      const ph = isPhone(b.phone) ? phoneKey(b.phone) : '';
+      if (b.phone && !ph) return bad('رقم الموبايل مش مظبوط.');
+      if (ph) {
+        const other = await userByPhone(env, ph);
+        if (other && other.id !== me.id) return bad('الرقم ده متسجل على حساب تاني.');
+      }
+      me.phone = ph || null;
+    }
+    if (b.email !== undefined) {
+      const em = isEmail(b.email) ? String(b.email).toLowerCase().trim() : '';
+      if (b.email && !em) return bad('البريد الإلكتروني مش مظبوط.');
+      if (em) {
+        const other = await userByEmail(env, em);
+        if (other && other.id !== me.id) return bad('البريد ده متسجل على حساب تاني.');
+      }
+      me.email = em || null;
+    }
+    if (b.priv !== undefined) me.priv = b.priv ? 1 : 0;
+    if (b.cmt !== undefined) me.cmt_who = ['all', 'followers', 'off'].includes(b.cmt) ? b.cmt : 'all';
+    if (b.dm !== undefined) me.dm_who = ['all', 'followers', 'off'].includes(b.dm) ? b.dm : 'all';
+    if (b.prefs && typeof b.prefs === 'object') me.prefs = b.prefs;
+    await saveUser(env, me);
+    return json({ ok: true, priv: !!me.priv, cmt: me.cmt_who, dm: me.dm_who, prefs: me.prefs || {}, phone: me.phone || '', email: me.email || '' });
   }
 
   // ---------- profile / discover ----------

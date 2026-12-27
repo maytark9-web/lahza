@@ -992,6 +992,135 @@ document.addEventListener('click', (e) => {
   openAvatarViewer(img.src);
 }, true);
 
+/* ---------- الإعدادات ---------- */
+async function openSettings() {
+  S.view = 'settings';
+  ['vFeed', 'vDiscover', 'vProfile', 'vInbox', 'vThread', 'vSound', 'vDoc', 'vAdmin'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+  const v = $('#vSettings');
+  if (v) v.hidden = false;
+  $('#tabbar').hidden = true;
+  const body = $('#setBody');
+  body.innerHTML = '<p class="empty">بتحمّل…</p>';
+  let st = { priv: false, cmt: 'all', dm: 'all', prefs: {}, phone: '', email: '' };
+  let blocked = [];
+  try { st = await api('/api/settings'); } catch (e) {}
+  try { blocked = (await api('/api/blocked')).items || []; } catch (e) {}
+
+  const seg = (name, val, opts) => `<div class="chips" data-seg="${name}">${opts
+    .map(([k, label]) => `<button data-val="${k}" class="${val === k ? 'on' : ''}">${label}</button>`)
+    .join('')}</div>`;
+  const kws = (st.prefs && Array.isArray(st.prefs.keywords)) ? st.prefs.keywords : [];
+
+  body.innerHTML = `
+    <h2 class="setH">إدارة الحساب</h2>
+    <label class="fld"><span>الاسم</span><input id="setName" value="${escapeHtml(S.me.name || '')}"></label>
+    <label class="fld"><span>اسم المستخدم</span><input id="setHandle" dir="ltr" value="${escapeHtml(S.me.handle || '')}"></label>
+    <label class="fld"><span>نبذة</span><input id="setBio" value="${escapeHtml(S.me.bio || '')}" placeholder="اكتب حاجة عنك"></label>
+    <label class="fld"><span>الرقم أو البريد الإلكتروني</span>
+      <input id="setIdent" dir="ltr" placeholder="01xxxxxxxxx أو you@mail.com" value="${st.phone || st.email || ''}"></label>
+    <p class="fine" id="setIdentMsg" hidden></p>
+    <div class="chips"><button id="setPhoto">تغيير الصورة</button></div>
+
+    <h2 class="setH">الخصوصية</h2>
+    <label class="musicGate"><input type="checkbox" id="setPriv" ${st.priv ? 'checked' : ''}><span>حساب خاص</span></label>
+    <p class="fine">مين يقدر يعلّق على فيديوهاتك</p>
+    ${seg('cmt', st.cmt, [['all', 'الكل'], ['followers', 'المتابعين'], ['off', 'مقفول']])}
+    <p class="fine">مين يقدر يبعتلك رسالة</p>
+    ${seg('dm', st.dm, [['all', 'الكل'], ['followers', 'المتابعين'], ['off', 'مقفول']])}
+    <p class="fine">الحسابات المحظورة (${blocked.length})</p>
+    <div class="chips">${blocked.length ? blocked.map((b) => `<button data-unblock="${b.id}">${escapeHtml(b.name || b.handle)} ✕</button>`).join('') : '<span class="fine">مفيش حد محظور</span>'}</div>
+
+    <h2 class="setH">الإشعارات</h2>
+    <label class="musicGate"><input type="checkbox" id="setPush" ${st.prefs && st.prefs.push !== false ? 'checked' : ''}><span>إشعارات المتابعين واللايكات والتعليقات</span></label>
+
+    <h2 class="setH">تفضيلات المحتوى</h2>
+    <label class="musicGate"><input type="checkbox" id="setAuto" ${st.prefs && st.prefs.autoplay === false ? '' : 'checked'}><span>تشغيل الفيديو لوحده</span></label>
+
+    <h2 class="setH">الكلمات المحظورة</h2>
+    <p class="fine">أي تعليق فيه كلمة من دول مش هيظهر على فيديوهاتك.</p>
+    <label class="fld"><span>كلمات مفصولة بفاصلة</span><input id="setKw" value="${escapeHtml(kws.join(', '))}" placeholder="مثال: كلمة, كلمة"></label>
+
+    <h2 class="setH">بياناتك</h2>
+    <div class="chips"><button id="setExport">حمّل بياناتك</button></div>
+
+    <h2 class="setH">الحساب</h2>
+    <div class="chips"><button id="setDelete" style="color:var(--like);border-color:var(--like)">حذف الحساب</button></div>
+    <p class="fine">حذف الحساب بيشيل فيديوهاتك وبياناتك نهائي. مفيش رجوع بعد التأكيد.</p>
+    <p class="fine">تعطيل الحساب مؤقتًا مش متاح على بلس لحد الآن.</p>
+    <button id="setLogout" style="width:100%;margin:22px 0 30px;background:var(--card);border:0;border-radius:14px;padding:15px;color:var(--like);font-size:15px">تسجيل الخروج</button>
+  `;
+
+  const save = async (patch) => {
+    try {
+      const r = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) });
+      if (patch.name !== undefined) S.me.name = patch.name;
+      if (patch.handle !== undefined) S.me.handle = patch.handle;
+      if (patch.bio !== undefined) S.me.bio = patch.bio;
+      return r;
+    } catch (e) { toast(e.message); return null; }
+  };
+
+  $('#setPriv').addEventListener('change', (e) => save({ priv: e.target.checked }));
+  $('#setPush').addEventListener('change', (e) => save({ prefs: { ...(st.prefs || {}), push: e.target.checked } }));
+  $('#setAuto').addEventListener('change', (e) => save({ prefs: { ...(st.prefs || {}), autoplay: e.target.checked } }));
+  $('#setName').addEventListener('change', (e) => save({ name: e.target.value.trim() }));
+  $('#setHandle').addEventListener('change', (e) => save({ handle: e.target.value.trim().toLowerCase() }));
+  $('#setBio').addEventListener('change', (e) => save({ bio: e.target.value.trim() }));
+  $('#setKw').addEventListener('change', async (e) => {
+    const words = e.target.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    const r = await save({ prefs: { ...(st.prefs || {}), keywords: words } });
+    if (r) toast('اتحفظت الكلمات');
+  });
+  body.querySelectorAll('[data-seg]').forEach((box) => {
+    box.querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
+      box.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      await save({ [box.dataset.seg]: b.dataset.val });
+    }));
+  });
+  $('#setIdent').addEventListener('change', async (e) => {
+    const v = e.target.value.trim();
+    const isMail = /@/.test(v);
+    const r = await save(isMail ? { email: v, phone: '' } : { phone: v, email: '' });
+    const msg = $('#setIdentMsg');
+    if (r) { msg.hidden = false; msg.textContent = v ? 'اتحفظ. تقدر تدخل بيه من دلوقتي.' : 'اتشال.'; }
+  });
+  $('#setPhoto').addEventListener('click', () => $('#pAvaFile').click());
+  $('#setExport').addEventListener('click', async () => {
+    try {
+      const d = await api('/api/export');
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'plus-data-' + (S.me.handle || 'me') + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) { toast(e.message); }
+  });
+  $('#setDelete').addEventListener('click', async () => {
+    if (!window.confirm('تأكيد حذف الحساب نهائي؟')) return;
+    try {
+      await api('/api/account', { method: 'DELETE' });
+      location.reload();
+    } catch (e) { toast(e.message); }
+  });
+  body.querySelectorAll('[data-unblock]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api('/api/block', { method: 'POST', body: JSON.stringify({ uid: b.dataset.unblock, on: false }) }); openSettings(); } catch (e) { toast(e.message); }
+  }));
+  $('#setLogout').addEventListener('click', async () => {
+    try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+    location.reload();
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target && e.target.id === 'openSettings') openSettings();
+  if (e.target && e.target.id === 'setBack') { S.view = 'profile'; go('profile'); }
+});
+
 /* ---------- admin queue ---------- */
 async function openAdmin() {
   S.view = 'admin';
