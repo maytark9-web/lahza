@@ -969,6 +969,38 @@ export async function handleApi(request, env, url, ctx) {
     return json({ message: msg });
   }
 
+  // ---------- الإعلانات ----------
+  if (path === '/ads' && m === 'GET') {
+    if (!dbOn(env)) return json({ items: [] });
+    try {
+      const r = await env.DB.prepare('SELECT id,title,body,cta,url,img,color,every_n FROM ads WHERE active=1 ORDER BY created DESC LIMIT 5').all();
+      return json({ items: r.results || [] });
+    } catch (e) { return json({ items: [] }); }
+  }
+
+  if (path === '/ads' && m === 'POST') {
+    const admin = await env.KV.get('admin');
+    if (admin !== me.id) return bad('مش من حقك.', 403);
+    const b = await request.json().catch(() => ({}));
+    const title = clean(b.title, 60);
+    if (!title) return bad('اكتب عنوان الإعلان.');
+    const id = rid(8);
+    try {
+      await env.DB.prepare('INSERT INTO ads (id,title,body,cta,url,img,color,every_n,active,imps,clicks,created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, title, clean(b.body, 120) || '', clean(b.cta, 24) || 'اعرف أكتر', String(b.url || '').slice(0, 300), String(b.img || '').slice(0, 90000), clean(b.color, 12) || '#FF0004', Math.max(1, Math.min(20, Number(b.every) || 5)), 1, 0, 0, now()).run();
+    } catch (e) { return bad('مش قادر أحفظ الإعلان دلوقتي.'); }
+    return json({ ok: true, id });
+  }
+
+  if (path === '/ads/track' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const id = String(b.id || '');
+    const kind = b.kind === 'click' ? 'clicks' : 'imps';
+    if (!id) return bad('مفيش إعلان.');
+    try { await env.DB.prepare(`UPDATE ads SET ${kind}=${kind}+1 WHERE id=?`).bind(id).run(); } catch (e) {}
+    return json({ ok: true });
+  }
+
   // ---------- الإعدادات ----------
   if (path === '/settings' && m === 'GET') {
     return json({
