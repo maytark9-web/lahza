@@ -104,7 +104,8 @@ export const L = {
     'composer.captionPh': 'اكتب حاجة… واستخدم #هاشتاج',
     'composer.publish': 'انشر',
     'composer.cancel': 'إلغاء',
-    'composer.notice': 'أغاني الذكاء الاصطناعي مسموحة هنا. اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ أغنية معروفة.',
+    'composer.notice': 'ممنوع ترفع أغنية مغني كاملة من أولها لآخرها. المسموح إنك تاخد لقطة من الأغنية مدتها دقيقة أو أقل.',
+    'composer.musicOk': 'الفيديو مفيهوش أغنية مغني كاملة',
     'composer.terms': 'اقرا الشروط',
     'composer.tooBig': 'الملف أكبر من ٤٠ ميجا. جرّب مقطع أقصر.',
     'composer.tooLong': 'المقطع أطول من ٦٠ دقيقة. قصّره وجرّب تاني.',
@@ -171,6 +172,15 @@ export const L = {
     'duet.stitchTag': 'ستيتش',
 'report.prompt': 'بلّغ عن الفيديو ده. اكتب السبب (محتوى مخالف، سبام، تقليد صوت مغني…):',
     'report.thanks': 'البلاغ وصل للمراجعة، شكرًا',
+    'report.title': 'بلّغ عن الفيديو ده',
+    'report.why': 'اختار السبب',
+    'report.r1': 'أغنية مغني كاملة',
+    'report.r2': 'محتوى مخالف',
+    'report.r3': 'سبام',
+    'report.r4': 'تقليد صوت مغني',
+    'report.r5': 'محتوى مسيء',
+    'report.r6': 'حاجة تانية',
+    'report.cancel': 'إلغاء',
     'admin.title': 'لوحة المراجعة',
     'admin.empty': 'مفيش بلاغات. كل حاجة نضيفة.',
     'admin.delete': 'امسح الفيديو',
@@ -301,7 +311,8 @@ export const L = {
     'composer.captionPh': 'Write something… use #hashtags',
     'composer.publish': 'Post',
     'composer.cancel': 'Cancel',
-    'composer.notice': 'AI-made songs are allowed here. Not allowed: copying a real singer\'s voice or a known song.',
+    'composer.notice': 'Do not upload a singer\'s full song from start to end. A clip of a minute or less is allowed.',
+    'composer.musicOk': 'This video has no full singer song',
     'composer.terms': 'Read the terms',
     'composer.tooBig': 'File is over 40 MB. Try a shorter clip.',
     'composer.tooLong': 'Clip is over 60 minutes. Trim it and try again.',
@@ -361,6 +372,15 @@ export const L = {
     'sound.videosUsing': 'videos use this sound',
     'report.prompt': 'Report this video. Give a reason (banned content, spam, copying a singer…):',
     'report.thanks': 'Report received, thank you',
+    'report.title': 'Report this video',
+    'report.why': 'Pick a reason',
+    'report.r1': 'Full song by a singer',
+    'report.r2': 'Banned content',
+    'report.r3': 'Spam',
+    'report.r4': 'Copying a singer\'s voice',
+    'report.r5': 'Offensive content',
+    'report.r6': 'Something else',
+    'report.cancel': 'Cancel',
     'admin.title': 'Review queue',
     'admin.empty': 'No reports. All clear.',
     'admin.delete': 'Delete video',
@@ -429,6 +449,7 @@ export const DOCS = {
 <h2>الأغاني والموسيقى</h2>
 <p>أغاني الذكاء الاصطناعي مسموحة، وأغانيك اللي بتعملها بنفسك مسموحة.</p>
 <p>اللي ممنوع: تقليد صوت مغني حقيقي، أو نسخ لحن أو كلمات أغنية معروفة، أو رفع موسيقى تجارية مش مرخّصة. المحتوى ده بيتشال والحساب ممكن يتوقف.</p>
+<p>ممنوع ترفع أغنية مغني كاملة من أولها لآخرها. المسموح إنك تاخد لقطة من الأغنية مدتها دقيقة أو أقل.</p>
 <h2>حقوق المحتوى</h2><p>إنت بتحتفظ بحقوق الفيديوهات اللي بترفعها. برفعك ليها إنت بتدينا حق عرضها داخل المنصة. لو حد بلّغ إن المحتوى بتاعه، ممكن نشيله.</p>
 <h2>البلاغات والحظر</h2><p>أي مستخدم يقدر يبلّغ عن فيديو أو يحظر مستخدم تاني. البلاغات بتتراجع، والمحتوى المخالف بيتشال.</p>
 <h2>حذف الحساب</h2><p>تقدر تحذف حسابك من صفحتك في أي وقت. الحذف بيشيل فيديوهاتك وبياناتك نهائيًا.</p>
@@ -457,6 +478,7 @@ export const DOCS = {
 <h2>Songs and music</h2>
 <p>AI-made songs are allowed. Songs you write and perform yourself are allowed.</p>
 <p>Not allowed: copying a real singer's voice, copying the melody or lyrics of a known song, or uploading commercial music you do not have a licence for. That content is removed and the account can be suspended.</p>
+<p>You may not upload a singer's full song from start to end. A clip of a song one minute long or less is allowed.</p>
 <h2>Content rights</h2><p>You keep the rights to the videos you upload. By uploading you give us the right to show them inside the platform. If someone reports that the content is theirs, we may take it down.</p>
 <h2>Reports and blocking</h2><p>Any user can report a video or block another user. Reports are reviewed and banned content is removed.</p>
 <h2>Deleting your account</h2><p>You can delete your account from your profile at any time. Deletion removes your videos and data permanently.</p>

@@ -1,0 +1,85 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+	package
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:1-29:12
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:4:5-67
+	android:name
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:4:22-64
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:5:5-79
+	android:name
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:5:22-76
+application
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:7:5-28:19
+	android:supportsRtl
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:12:9-35
+	android:label
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:11:9-41
+	android:hardwareAccelerated
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:13:9-43
+	android:roundIcon
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:10:9-54
+	android:icon
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:9:9-43
+	android:allowBackup
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:8:9-35
+	android:theme
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:15:9-41
+	android:usesCleartextTraffic
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:14:9-45
+activity#ai.maytark.plus.MainActivity
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:17:9-27:20
+	android:launchMode
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:20:13-44
+	android:windowSoftInputMode
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:22:13-55
+	android:exported
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:19:13-36
+	android:configChanges
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:21:13-94
+	android:name
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:18:13-41
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:23:13-26:29
+action#android.intent.action.MAIN
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:24:17-69
+	android:name
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:24:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:25:17-77
+	android:name
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml:25:27-74
+uses-sdk
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		ADDED from /workspace/lahza/android/app/src/main/AndroidManifest.xml
+		INJECTED from /workspace/lahza/android/app/src/main/AndroidManifest.xml

@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace 'ai.maytark.plus'
-    compileSdk 34
+    compileSdk 33
 
     defaultConfig {
         applicationId "ai.maytark.plus"
         minSdk 24
-        targetSdk 34
+        targetSdk 33
         versionCode 1
         versionName "1.0.0"
     }

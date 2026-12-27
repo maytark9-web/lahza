@@ -1,0 +1,8 @@
+ai.maytark.plus.app-pngs-0 /workspace/lahza/android/app/build/generated/res/pngs/release
+ai.maytark.plus.app-resValues-1 /workspace/lahza/android/app/build/generated/res/resValues/release
+ai.maytark.plus.app-rs-2 /workspace/lahza/android/app/build/generated/res/rs/release
+ai.maytark.plus.app-packageReleaseResources-3 /workspace/lahza/android/app/build/intermediates/incremental/release/packageReleaseResources/merged.dir
+ai.maytark.plus.app-packageReleaseResources-4 /workspace/lahza/android/app/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
+ai.maytark.plus.app-merged_res-5 /workspace/lahza/android/app/build/intermediates/merged_res/release
+ai.maytark.plus.app-main-6 /workspace/lahza/android/app/src/main/res
+ai.maytark.plus.app-release-7 /workspace/lahza/android/app/src/release/res

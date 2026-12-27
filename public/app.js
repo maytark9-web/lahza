@@ -151,6 +151,7 @@ const S = {
   $('#recFlip').addEventListener('click', flipCam);
   $('#cFile').addEventListener('change', onPickFile);
   $('#cGo').addEventListener('click', publish);
+  $('#cMusic').addEventListener('change', (e) => { $('#cGo').disabled = !e.target.checked; });
   $('#cTools').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openTool(b.dataset.tool); });
   $('#sndBack').addEventListener('click', () => go('feed'));
   $('#docBack').addEventListener('click', () => go(S.me ? 'profile' : 'feed'));
@@ -901,13 +902,31 @@ function startDuet(v, kind) {
 }
 
 /* ---------- report ---------- */
-async function reportVideo(v) {
-  const why = window.prompt(t('report.prompt'));
-  if (why === null) return;
-  try {
-    const r = await api('/api/report', { method: 'POST', body: JSON.stringify({ vid: v.id, reason: why || 'بلاغ' }) });
-    toast(t('report.thanks'));
-  } catch (e) { toast(e.message); }
+const REPORT_REASONS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+
+function reportVideo(v) {
+  document.querySelectorAll('#repSheet').forEach((n) => n.remove());
+  const wrap = document.createElement('div');
+  wrap.id = 'repSheet';
+  wrap.className = 'sheetWrap';
+  wrap.innerHTML = `<div class="sheet">
+    <div class="sheetGrip"></div>
+    <div class="t1" style="font-weight:700;margin:6px 0 10px">${t('report.title')}</div>
+    <div class="t2" style="color:var(--dim);margin-bottom:8px">${t('report.why')}</div>
+    ${REPORT_REASONS.map((k) => `<button class="row" data-why="${t('report.' + k)}" style="width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:14px 4px;color:var(--fg);font-size:15px">${t('report.' + k)}</button>`).join('')}
+    <button id="repCancel" style="width:100%;margin-top:12px;background:var(--card);border:0;border-radius:14px;padding:14px;color:var(--fg);font-size:15px">${t('report.cancel')}</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+  wrap.querySelector('#repCancel').addEventListener('click', () => wrap.remove());
+  wrap.querySelectorAll('[data-why]').forEach((b) => b.addEventListener('click', async () => {
+    const why = b.dataset.why;
+    wrap.remove();
+    try {
+      await api('/api/report', { method: 'POST', body: JSON.stringify({ vid: v.id, reason: why }) });
+      toast(t('report.thanks'));
+    } catch (e) { toast(e.message); }
+  }));
 }
 
 /* ---------- admin queue ---------- */
@@ -930,7 +949,7 @@ function renderAdmin(items) {
   el.innerHTML = items.map((r) => `
     <div class="row" style="align-items:flex-start">
       <div class="body">
-        <div class="t1">${r.type === 'auto' ? 'فحص تلقائي' : 'بلاغ من @' + escapeHtml(r.handle || '')} · <span style="color:${r.verdict === 'block' ? 'var(--like)' : 'var(--dim)'}">${r.verdict === 'block' ? 'مخالف' : 'يحتاج مراجعة'}</span></div>
+        <div class="t1">${r.type === 'auto' ? 'فحص تلقائي' : 'بلاغ من @' + escapeHtml(r.handle || '')} · <span style="color:${r.verdict === 'block' ? 'var(--like)' : 'var(--dim)'}">${r.verdict === 'block' ? 'مخالف' : 'يحتاج مراجعة'}</span>${r.music ? ' · <span style="color:var(--a1)">مراجعة أغنية</span>' : ''}</div>
         <div class="t2">${escapeHtml(r.reason || '')}${r.aiReason ? ' · ' + escapeHtml(r.aiReason) : ''}</div>
         <div class="t2">${r.video ? '«' + escapeHtml((r.video.cap || '').slice(0, 60)) + '» — @' + escapeHtml(r.video.handle || '') : 'الفيديو اتمسح'}</div>
         <div class="chips" style="margin-top:8px">
@@ -1598,6 +1617,8 @@ async function focusVideo(id) {
 /* ---------- upload ---------- */
 function openComposer() {
   $('#composer').hidden = false;
+  $('#cMusic').checked = false;
+  $('#cGo').disabled = true;
   $('#cPick').hidden = false;
   $('#cEdit').hidden = true;
   $('#cFile').value = '';

@@ -1,0 +1,4 @@
+#Sun Dec 27 15:35:54 EET 2026
+base.0=/workspace/lahza/android/app/build/intermediates/dex/release/mergeDexRelease/classes.dex
+renamed.0=classes.dex
+path.0=classes.dex

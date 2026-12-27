@@ -566,7 +566,9 @@ export async function handleApi(request, env, url, ctx) {
     const v = await kv.get(env, 'v:' + vid);
     if (!v) return bad('الفيديو مش موجود.', 404);
     const why = clean(reason, 200) || 'بلاغ من مستخدم';
-    await queueReport(env, { id: rid(8), vid, uid: me.id, handle: me.h, type: 'user', reason: why, verdict: 'review', category: '', c: now() });
+    const music = /أغنية مغني كاملة|Full song by a singer/i.test(why);
+    await queueReport(env, { id: rid(8), vid, uid: me.id, handle: me.h, type: 'user', reason: why, verdict: 'review', category: music ? 'music' : '', music, c: now() });
+    if (music) return json({ ok: true, verdict: 'review' });
     const judge = async () => {
       const mod = await moderate(env, (v.cap || '') + ' | بلاغ: ' + why, v.posterUrl || '');
       const cur = (await kv.get(env, 'v:' + vid)) || v;
