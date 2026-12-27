@@ -259,6 +259,23 @@ function pubVideo(v, me, follows, likedSet) {
   };
 }
 
+
+// الأدمن: قايمة في 'admins' + مؤشر 'admin' القديم للتوافق
+async function adminIds(env) {
+  const list = (await kv.get(env, 'admins')) || [];
+  const ids = new Set(Array.isArray(list) ? list : []);
+  try {
+    const legacy = await env.KV.get('admin');
+    if (legacy) ids.add(legacy);
+  } catch (e) {}
+  return ids;
+}
+
+async function isAdmin(env, me) {
+  if (!me) return false;
+  return (await adminIds(env)).has(me.id);
+}
+
 async function meOf(env, request) {
   const uid = await readSession(env, request);
   if (!uid) return null;
@@ -433,7 +450,7 @@ export async function handleApi(request, env, url, ctx) {
         if (emailIn) await env.DB.prepare('INSERT OR REPLACE INTO identifiers (ident,kind,uid,created) VALUES (?,?,?,?)').bind(emailIn, 'email', id, now()).run();
       } catch (e) {}
     }
-    if (!(await env.KV.get('admin'))) await env.KV.put('admin', id);
+    if (!(await adminIds(env)).size) await kv.put(env, 'admins', [id]);
     const sid = await makeSession(env, id);
     return json({ user: pubUser(u) }, 200, { 'Set-Cookie': sessionCookie(sid) });
   }
@@ -459,8 +476,8 @@ export async function handleApi(request, env, url, ctx) {
 
   if (path === '/me' && m === 'GET') {
     if (!me) return json({ user: null });
-    const [fg, lk, admin] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id), env.KV.get('admin')]);
-    return json({ user: pubUser(me), following: [...fg], likes: [...lk], admin: admin === me.id });
+    const [fg, lk, admins] = await Promise.all([followsOf(env, me.id), likedOf(env, me.id), adminIds(env)]);
+    return json({ user: pubUser(me), following: [...fg], likes: [...lk], admin: admins.has(me.id) });
   }
 
   // everything else needs an account
@@ -913,8 +930,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({ ok: true, verdict: 'pending' });
   }
   if (path === '/admin/queue' && m === 'GET') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     const list = (await kv.get(env, 'reps')) || [];
     const out = [];
     for (const r of list.slice(0, 60)) {
@@ -924,8 +940,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({ items: out, isAdmin: true });
   }
   if (path === '/admin/act' && m === 'POST') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     const { vid, action } = await request.json().catch(() => ({}));
     const v = await kv.get(env, 'v:' + vid);
     if (action === 'delete') {
@@ -1091,8 +1106,7 @@ export async function handleApi(request, env, url, ctx) {
 
   // ---------- الإنذارات والمراجعة الدورية ----------
   if (path === '/admin/warn' && m === 'POST') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     const b = await request.json().catch(() => ({}));
     const target = await userById(env, String(b.uid || ''));
     if (!target) return bad('المستخدم مش موجود.', 404);
@@ -1114,8 +1128,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/admin/sweep' && m === 'POST') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     if (!dbOn(env)) return bad('قاعدة البيانات مش متاحة.');
     const since = now() - 1000 * 60 * 60 * 24;
     const rows = await env.DB.prepare('SELECT id, uid, cap FROM videos WHERE created >= ? ORDER BY created DESC LIMIT 40').bind(since).all();
@@ -1151,8 +1164,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/ads' && m === 'POST') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('مش من حقك.', 403);
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     const b = await request.json().catch(() => ({}));
     const title = clean(b.title, 60);
     if (!title) return bad('اكتب عنوان الإعلان.');
@@ -1502,8 +1514,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/admin/beta' && m === 'GET') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
+    if (!(await isAdmin(env, me))) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
     const ids = (await kv.get(env, VINDEX)) || [];
     const docs = await videoDocs(env, ids.slice(0, 300));
     const items = docs.filter((v) => v.beta).map((v) => ({ id: v.id, handle: v.handle, cap: v.cap || '', c: v.c, poster: !!v.poster }));
@@ -1511,8 +1522,7 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   if (path === '/admin/beta/purge' && m === 'POST') {
-    const admin = await env.KV.get('admin');
-    if (admin !== me.id) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
+    if (!(await isAdmin(env, me))) return bad('لوحة المراجعة لصاحب المنصة بس.', 403);
     const b = await request.json().catch(() => ({}));
     const keep = new Set(Array.isArray(b.keep) ? b.keep : []);
     const ids = (await kv.get(env, VINDEX)) || [];
