@@ -400,7 +400,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : initial(v.name || v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -934,6 +934,27 @@ function reportVideo(v) {
     } catch (e) { toast(e.message); }
   }));
 }
+
+/* ---------- صورة الحساب بحجم كبير ---------- */
+function openAvatarViewer(src) {
+  if (!src) return;
+  document.querySelectorAll('.avViewer').forEach((n) => n.remove());
+  const w = document.createElement('div');
+  w.className = 'avViewer';
+  w.innerHTML = `<div class="card"><img src="${src}" alt=""></div>`;
+  w.addEventListener('click', () => w.remove());
+  document.body.appendChild(w);
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('.av, #pAvatar');
+  if (!el) return;
+  const img = el.querySelector('img');
+  if (!img || !img.getAttribute('src')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openAvatarViewer(img.src);
+}, true);
 
 /* ---------- admin queue ---------- */
 async function openAdmin() {

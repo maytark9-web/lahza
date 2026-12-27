@@ -577,7 +577,7 @@ export async function handleApi(request, env, url, ctx) {
     }
     const v = {
       id, uid: me.id, handle: me.h, name: me.n,
-      cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0,
+      cap, tags: tagsOf(cap), c: now(), d: p.d || 0, w: p.w || 0, h: p.h || 0, sz: p.size || 0, av: me.av || '',
       trim, speed, filter, overlay, sound, duet, sl: labels, pl: place, tn: teacher, beta: b.beta === true,
       file: p.file, poster: !!p.posterUrl, posterUrl: p.posterUrl || '', ctype: p.ctype || 'video/mp4',
     };

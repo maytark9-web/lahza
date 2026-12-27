@@ -384,3 +384,8 @@ h2{font-size:17px}
 .musicGate{display:flex;gap:10px;align-items:flex-start;background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0 6px;font-size:13px;line-height:1.5}
 .musicGate input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--a1)}
 #cGo:disabled{opacity:.45}
+
+/* ---------- صورة الحساب بحجم كبير ---------- */
+.avViewer{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;animation:fade .15s ease-out}
+.avViewer .card{width:100%;background:#fff}
+.avViewer img{width:100%;height:auto;display:block}
