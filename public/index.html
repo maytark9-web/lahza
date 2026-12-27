@@ -133,6 +133,32 @@
     <div id="admBeta" class="list" style="padding:0 14px 24px"></div>
   </section>
 
+  <section id="vConns" class="view" hidden>
+    <header class="threadHead">
+      <button id="cnBack" class="roundBtn2" aria-label="رجوع">→</button>
+      <h1 id="cnTitle">—</h1>
+      <button id="cnDots" class="roundBtn2" aria-label="المزيد">⋯</button>
+    </header>
+    <div class="cnTabs" id="cnTabs">
+      <button data-t="following">أتابعه<b id="cnCfollowing">0</b></button>
+      <button data-t="followers">متابعون<b id="cnCfollowers">0</b></button>
+      <button data-t="friends">الأصدقاء<b id="cnCfriends">0</b></button>
+      <button data-t="suggested">مقترح</button>
+    </div>
+    <div class="cnTools">
+      <button id="cnSort">الترتيب حسب الافتراضي ▾</button>
+      <button id="cnManage">إدارة</button>
+    </div>
+    <div class="cnSearchWrap">
+      <input id="cnQ" placeholder="بحث بالاسم" autocomplete="off">
+      <span class="cnMag" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      </span>
+    </div>
+    <div id="cnList" class="list"></div>
+    <div id="cnMenu" class="cnMenu" hidden></div>
+  </section>
+
   <section id="vProfile" class="view" hidden>
     <header class="profHead">
       <div class="avatar" id="pAvatar"><span></span></div>

@@ -266,7 +266,8 @@ function go(view) {
   $('#vSound').hidden = view !== 'sound';
   $('#vDoc').hidden = view !== 'doc';
   $('#vAdmin').hidden = view !== 'admin';
-  $('#tabbar').hidden = view === 'thread';
+  $('#vConns').hidden = view !== 'conns';
+  $('#tabbar').hidden = view === 'thread' || view === 'conns';
   $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === view || (view === 'thread' && b.dataset.go === 'inbox')));
   if (view === 'discover') loadDiscover();
   if (view === 'profile' && S.me) openProfile(S.me.handle);
@@ -1307,6 +1308,130 @@ async function onAvatarPick(e) {
   } catch (err) { toast(err.message || t('profile.photoBig')); }
 }
 
+
+/* ---------- قوائم المتابعة ---------- */
+const CN = { h: '', t: 'followers', items: [], counts: { following: 0, followers: 0, friends: 0 }, sort: 'default', manage: false, q: '' };
+
+async function openConns(handle, tab) {
+  CN.h = handle;
+  CN.t = tab || 'followers';
+  CN.q = '';
+  CN.sort = 'default';
+  CN.manage = false;
+  go('conns');
+  $('#cnTitle').textContent = '@' + handle;
+  $('#cnQ').value = '';
+  $('#cnSort').textContent = 'الترتيب حسب الافتراضي ▾';
+  $('#cnManage').classList.remove('on');
+  $$('#cnTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === CN.t));
+  $('#cnBack').onclick = () => openProfile(handle);
+  $('#cnDots').onclick = () => { CN.manage = !CN.manage; $('#cnManage').classList.toggle('on', CN.manage); renderConns(); };
+  $('#cnManage').onclick = () => { CN.manage = !CN.manage; $('#cnManage').classList.toggle('on', CN.manage); renderConns(); };
+  $('#cnSort').onclick = () => {
+    CN.sort = CN.sort === 'default' ? 'new' : CN.sort === 'new' ? 'pop' : 'default';
+    $('#cnSort').textContent = (CN.sort === 'default' ? 'الترتيب حسب الافتراضي' : CN.sort === 'new' ? 'الترتيب حسب الأحدث' : 'الترتيب حسب المتابعين') + ' ▾';
+    renderConns();
+  };
+  $('#cnQ').oninput = (e) => { CN.q = e.target.value.trim().toLowerCase(); renderConns(); };
+  $$('#cnTabs button').forEach((b) => { b.onclick = () => openConns(CN.h, b.dataset.t); });
+  const list = $('#cnList');
+  list.innerHTML = `<p class="empty">${t('comments.loading')}</p>`;
+  let r;
+  try { r = await api(`/api/conns?h=${encodeURIComponent(handle)}&t=${CN.t}`); }
+  catch (e) { list.innerHTML = `<p class="empty">${escapeHtml(e.message)}</p>`; return; }
+  CN.items = r.items || [];
+  CN.counts = r.counts || CN.counts;
+  $('#cnCfollowing').textContent = fmt(CN.counts.following || 0);
+  $('#cnCfollowers').textContent = fmt(CN.counts.followers || 0);
+  $('#cnCfriends').textContent = fmt(CN.counts.friends || 0);
+  renderConns();
+}
+
+function cnBtn(u) {
+  if (CN.t === 'friends') return `<button class="cnBtn msg" data-act="msg" data-uid="${u.id}">مراسلة</button>`;
+  if (CN.manage && (CN.t === 'followers' || CN.t === 'friends')) return `<button class="cnBtn remove" data-act="remove" data-uid="${u.id}">إزالة</button>`;
+  if (u.isMe) return '';
+  if (u.following) return `<button class="cnBtn on" data-act="unfollow" data-uid="${u.id}">أتابعه</button>`;
+  if (CN.t === 'followers' && u.followsMe) return `<button class="cnBtn" data-act="follow" data-uid="${u.id}">رد المتابعة</button>`;
+  return `<button class="cnBtn" data-act="follow" data-uid="${u.id}">متابعة</button>`;
+}
+
+function renderConns() {
+  const list = $('#cnList');
+  let items = CN.items.slice();
+  if (CN.q) items = items.filter((u) => (u.name || '').toLowerCase().includes(CN.q) || (u.handle || '').toLowerCase().includes(CN.q));
+  if (CN.sort === 'new') items.sort((a, b) => (b.c || 0) - (a.c || 0));
+  if (CN.sort === 'pop') items.sort((a, b) => (b.fc || 0) - (a.fc || 0));
+  if (!items.length) {
+    list.innerHTML = `<p class="empty">${CN.q ? 'مفيش نتيجة بالاسم ده' : CN.t === 'friends' ? 'مفيش أصدقاء لسه' : CN.t === 'following' ? 'مش متابع حد لسه' : CN.t === 'suggested' ? 'مفيش اقتراحات دلوقتي' : 'مفيش متابعين لسه'}</p>`;
+    return;
+  }
+  list.innerHTML = items.map((u) => `<div class="row cnRow" data-h="${escapeHtml(u.handle)}">
+      <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
+      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div>
+      ${cnBtn(u)}
+      <button class="cnDots2" data-menu="${u.id}" aria-label="المزيد">⋯</button>
+    </div>`).join('');
+  $$('#cnList .cnRow').forEach((row) => row.addEventListener('click', (ev) => {
+    if (ev.target.closest('button')) return;
+    openProfile(row.dataset.h);
+  }));
+  $$('#cnList [data-menu]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); openCnMenu(b.dataset.menu); }));
+  $$('#cnList .cnBtn').forEach((b) => b.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    const uid = b.dataset.uid;
+    const act = b.dataset.act;
+    if (act === 'msg') {
+      const u = CN.items.find((x) => x.id === uid);
+      return openThread(uid, u ? (u.name || u.handle) : '');
+    }
+    b.disabled = true;
+    try {
+      if (act === 'remove') {
+        if (!confirm('تشيله من متابعينك؟')) { b.disabled = false; return; }
+        const r = await api('/api/removefollower', { method: 'POST', body: JSON.stringify({ uid }) });
+        CN.items = CN.items.filter((x) => x.id !== uid);
+        CN.counts.followers = r.followers;
+        $('#cnCfollowers').textContent = fmt(r.followers);
+        renderConns();
+        return;
+      }
+      const on = act === 'follow';
+      await api('/api/follow', { method: 'POST', body: JSON.stringify({ uid, on }) });
+      const u = CN.items.find((x) => x.id === uid);
+      if (u) u.following = on;
+      renderConns();
+    } catch (e) { toast(e.message); }
+    b.disabled = false;
+  }));
+}
+
+function openCnMenu(uid) {
+  const u = CN.items.find((x) => x.id === uid);
+  const m = $('#cnMenu');
+  m.innerHTML = `<button data-m="block">حظر @${escapeHtml(u ? u.handle : '')}</button>
+    <button data-m="copy">نسخ رابط الحساب</button>
+    <button data-m="close">إلغاء</button>`;
+  m.hidden = false;
+  m.querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
+    m.hidden = true;
+    if (b.dataset.m === 'close') return;
+    if (b.dataset.m === 'copy') {
+      try { await navigator.clipboard.writeText(location.origin + '/@' + (u ? u.handle : '')); toast('اتنسخ'); } catch { toast('مش قادر أنسخ'); }
+      return;
+    }
+    if (b.dataset.m === 'block') {
+      if (!confirm(`تحظر @${u ? u.handle : ''}؟`)) return;
+      try {
+        await api('/api/block', { method: 'POST', body: JSON.stringify({ uid, on: true }) });
+        CN.items = CN.items.filter((x) => x.id !== uid);
+        renderConns();
+        toast('اتحظر');
+      } catch (e) { toast(e.message); }
+    }
+  }));
+}
+
 async function openProfile(handle) {
   if (!handle) return;
   if (S.view !== 'profile') {
@@ -1325,9 +1450,10 @@ async function openProfile(handle) {
   $('#pHandle').textContent = '@' + u.handle;
   $('#pStats').innerHTML = `
     <div><b>${fmt(r.counts.videos)}</b><span>${t('profile.videos')}</span></div>
-    <div><b>${fmt(r.counts.followers)}</b><span>${t('profile.followers')}</span></div>
-    <div><b>${fmt(r.counts.following)}</b><span>${t('profile.following')}</span></div>
+    <div class="statTap" data-cn="followers"><b>${fmt(r.counts.followers)}</b><span>${t('profile.followers')}</span></div>
+    <div class="statTap" data-cn="following"><b>${fmt(r.counts.following)}</b><span>${t('profile.following')}</span></div>
     <div><b>${fmt(r.counts.likes)}</b><span>${t('profile.likes')}</span></div>`;
+  $$('#pStats [data-cn]').forEach((el) => el.addEventListener('click', () => openConns(u.handle, el.dataset.cn)));
   const acts = $('#pActions');
   acts.innerHTML = '';
   if (r.isMe) {

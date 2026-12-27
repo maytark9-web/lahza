@@ -782,6 +782,59 @@ export async function handleApi(request, env, url, ctx) {
     });
   }
 
+  if (path === '/conns' && m === 'GET') {
+    const handle = String(url.searchParams.get('h') || '').toLowerCase();
+    const rawT = String(url.searchParams.get('t') || 'followers');
+    const tab = ['following', 'followers', 'friends', 'suggested'].includes(rawT) ? rawT : 'followers';
+    const u = handle === me.h ? me : await userByHandle(env, handle);
+    if (!u) return bad('المستخدم مش موجود.', 404);
+    const fg = (await kv.get(env, 'fg:' + u.id)) || [];
+    const fr = (await kv.get(env, 'fr:' + u.id)) || [];
+    const mine = await followsOf(env, me.id);
+    const friends = fg.filter((x) => fr.includes(x));
+    let ids = [];
+    if (tab === 'following') ids = fg.slice();
+    else if (tab === 'followers') ids = fr.slice();
+    else if (tab === 'friends') ids = friends.slice();
+    else {
+      const listed = await env.KV.list({ prefix: 'u:', limit: 500 });
+      const all = listed.keys.map((k) => k.name.slice(2)).filter((x) => x !== me.id && !mine.has(x));
+      const docs = await kv.many(env, all.map((x) => 'u:' + x));
+      const cand = all.map((x) => (docs instanceof Map ? docs.get('u:' + x) : null)).filter(Boolean);
+      cand.sort((a, b) => (b.fc || 0) - (a.fc || 0));
+      ids = cand.slice(0, 40).map((d) => d.id);
+    }
+    ids = ids.reverse();
+    const docs = await kv.many(env, ids.map((x) => 'u:' + x));
+    const items = [];
+    for (const id of ids) {
+      const d = docs instanceof Map ? docs.get('u:' + id) : null;
+      if (!d) continue;
+      const pu = pubUser(d);
+      pu.following = mine.has(d.id);
+      pu.followsMe = fr.includes(d.id);
+      pu.isMe = d.id === me.id;
+      pu.fc = d.fc || 0;
+      items.push(pu);
+    }
+    return json({ items, counts: { following: fg.length, followers: fr.length, friends: friends.length } });
+  }
+
+  if (path === '/removefollower' && m === 'POST') {
+    const { uid } = await request.json().catch(() => ({}));
+    const fr = new Set((await kv.get(env, 'fr:' + me.id)) || []);
+    fr.delete(uid);
+    const theirFg = new Set((await kv.get(env, 'fg:' + uid)) || []);
+    theirFg.delete(me.id);
+    await Promise.all([
+      kv.put(env, 'fr:' + me.id, [...fr]),
+      kv.put(env, 'fg:' + uid, [...theirFg]),
+    ]);
+    const them = await kv.get(env, 'u:' + uid);
+    if (them) { them.fc = fr.size; await kv.put(env, 'u:' + uid, them); }
+    return json({ removed: true, followers: fr.size });
+  }
+
   if (path === '/discover' && m === 'GET') {
     const ids = ((await kv.get(env, VINDEX)) || []).slice(0, 150);
     const docs = await videoDocs(env, ids);
