@@ -1773,6 +1773,13 @@ async function openProfile(handle) {
     S.view = 'profile';
     $('#vFeed').hidden = true;
     $('#vDiscover').hidden = true;
+    $('#vConns').hidden = true;
+    $('#vInbox').hidden = true;
+    $('#vThread').hidden = true;
+    $('#vSound').hidden = true;
+    $('#vDoc').hidden = true;
+    $('#vAdmin').hidden = true;
+    $('#tabbar').hidden = false;
     $('#vProfile').hidden = false;
     $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.go === 'profile'));
   }
