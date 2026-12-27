@@ -407,3 +407,14 @@ h2{font-size:17px}
 #setBody .chips{position:static;inset:auto;bottom:auto;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;margin:8px 0 16px;z-index:auto}
 #setBody .chips button{flex:0 0 auto}
 #vSettings .docBody{padding:0 16px 40px}
+
+/* ---------- إعلان في الفيد ---------- */
+.adItem{position:relative;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.adBg{position:absolute;inset:0;background-size:cover;background-position:center}
+.adShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.72))}
+.adCard{position:relative;z-index:2;margin:0 18px 96px;background:rgba(10,10,18,.82);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:18px 18px 16px;backdrop-filter:blur(8px);width:100%;max-width:340px}
+.adTag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.4px;color:#cfd3dc;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:2px 8px;margin-bottom:10px}
+.adCard h3{margin:0 0 6px;font-size:17px;color:#fff}
+.adCard p{margin:0 0 14px;font-size:13.5px;line-height:1.6;color:#c8ccd6}
+.adCta{width:100%;border:0;border-radius:12px;padding:13px;color:#fff;font-weight:800;font-size:15px}
+.adClose{position:absolute;top:calc(14px + env(safe-area-inset-top));left:14px;z-index:3;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.5);border:0;color:#fff;font-size:15px}

@@ -318,6 +318,7 @@ async function loadFeed() {
   const feed = $('#feed');
   feed.innerHTML = '<div class="skel"></div>';
   const r = await api('/api/candidates?n=150');
+  try { S.ads = (await api('/api/ads')).items || []; } catch (e) { S.ads = S.ads || []; }
   S.items = mergeLocal(r.items || []);
   S.following = new Set(r.following || []);
   S.me = r.user || S.me;
@@ -401,9 +402,54 @@ function appendItems(n) {
   const feed = $('#feed');
   const list = S.list || [];
   const end = Math.min(list.length, S.rendered + n);
-  for (let i = S.rendered; i < end; i++) feed.appendChild(itemEl(list[i], i));
+  for (let i = S.rendered; i < end; i++) {
+    feed.appendChild(itemEl(list[i], i));
+    const ads = S.ads || [];
+    if (ads.length) {
+      const ad = ads[0];
+      const every = Math.max(1, Number(ad.every_n) || 5);
+      if ((i + 1) % every === 0) feed.appendChild(adEl(ad));
+    }
+  }
   S.rendered = end;
 }
+
+const AD_SEEN = new Set();
+
+function adEl(ad) {
+  const el = document.createElement('article');
+  el.className = 'item adItem';
+  el.dataset.ad = ad.id;
+  const bg = ad.img ? `background-image:url('${ad.img}')` : `background:${ad.color || '#FF0004'}`;
+  el.innerHTML = `
+    <div class="adBg" style="${bg}"></div>
+    <div class="adShade"></div>
+    <div class="adCard">
+      <span class="adTag">إعلان</span>
+      <h3>${escapeHtml(ad.title || '')}</h3>
+      ${ad.body ? `<p>${escapeHtml(ad.body)}</p>` : ''}
+      <button class="adCta" data-ad-go="${ad.id}" style="background:${ad.color || '#FF0004'}">${escapeHtml(ad.cta || 'اعرف أكتر')}</button>
+    </div>
+    <button class="adClose" data-ad-close="${ad.id}" aria-label="قفل الإعلان">✕</button>`;
+  if (!AD_SEEN.has(ad.id)) {
+    AD_SEEN.add(ad.id);
+    api('/api/ads/track', { method: 'POST', body: JSON.stringify({ id: ad.id, kind: 'imp' }) }).catch(() => {});
+  }
+  return el;
+}
+
+document.addEventListener('click', (e) => {
+  const close = e.target.closest && e.target.closest('[data-ad-close]');
+  if (close) { const it = close.closest('.adItem'); if (it) it.remove(); return; }
+  const go = e.target.closest && e.target.closest('[data-ad-go]');
+  if (go) {
+    const id = go.dataset.adGo;
+    api('/api/ads/track', { method: 'POST', body: JSON.stringify({ id, kind: 'click' }) }).catch(() => {});
+    const ad = (S.ads || []).find((x) => x.id === id);
+    if (ad && ad.url) window.open(ad.url, '_blank');
+    else toast('الإعلان ده ملهوش لينك لسه');
+  }
+});
 
 function itemEl(v, i) {
   const el = document.createElement('article');
@@ -667,6 +713,7 @@ function activate(el) {
   const i = all.indexOf(el);
   if (i < 0) return;
   S.active = i;
+  if (el.classList.contains('adItem')) return;
   let v = el.querySelector('video');
   if (!v) {
     v = document.createElement('video');
@@ -738,6 +785,7 @@ function activate(el) {
 }
 
 function deactivate(el) {
+  if (el.classList && el.classList.contains('adItem')) return;
   const v = el.querySelector('video');
   if (v && !v.paused) v.pause();
   const a = el.querySelector('audio');
