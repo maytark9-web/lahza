@@ -137,7 +137,42 @@ function parseJsonLoose(t) {
   try { return JSON.parse(s2.slice(i, j + 1)); } catch { return null; }
 }
 
-async function moderate(env, caption, posterUrl) {
+export async function aiText(env, prompt) {
+  // المسار المباشر بمفتاح المنصة، وبعده البوابة كاحتياطي
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + env.GEMINI_KEY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const c = d.candidates && d.candidates[0];
+      const t = c && c.content && c.content.parts && c.content.parts[0] && c.content.parts[0].text;
+      if (t) return { text: t, via: 'direct' };
+    }
+  } catch (e) {}
+  try {
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 20000);
+    const r = await fetch(env.MOD_PROXY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-kino-device': 'lahza-moderation' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
+      signal: ac.signal,
+    });
+    clearTimeout(tm);
+    if (r.ok) {
+      const d = await r.json();
+      if (d.text) return { text: d.text, via: 'proxy' };
+    }
+    return { text: '', via: 'none', status: r.status };
+  } catch (e) {
+    return { text: '', via: 'none', err: String((e && e.message) || e) };
+  }
+}
+
+export async function moderate(env, caption, posterUrl) {
   const text = MOD_PROMPT + '\n\nالكابشن: ' + String(caption || '').slice(0, 300);
   const parse = (t) => {
     const j = parseJsonLoose(t);
@@ -145,26 +180,13 @@ async function moderate(env, caption, posterUrl) {
     const verdict = ['ok', 'review', 'block'].includes(j.verdict) ? j.verdict : 'review';
     return { verdict, reason: clean(j.reason, 160), category: clean(j.category, 40) };
   };
-  try {
-    const ac = new AbortController();
-    const tm = setTimeout(() => ac.abort(), 20000);
-    const r = await fetch(env.MOD_PROXY, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-kino-device': 'lahza-moderation' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: text }] }),
-      signal: ac.signal,
-    });
-    clearTimeout(tm);
-    if (r.ok) {
-      const d = await r.json();
-      const out = parse(d.text || '');
-      if (out) return out;
-      return { verdict: 'review', reason: 'رد غير واضح من الفحص', category: '' };
-    }
-    return { verdict: 'review', reason: 'فحص: HTTP ' + r.status, category: '' };
-  } catch (e) {
-    return { verdict: 'review', reason: 'فحص: ' + String((e && e.message) || e).slice(0, 80), category: '' };
+  const out = await aiText(env, text);
+  if (out.text) {
+    const p2 = parse(out.text);
+    if (p2) return { ...p2, via: out.via };
+    return { verdict: 'review', reason: 'رد غير واضح من الفحص', category: '', via: out.via };
   }
+  return { verdict: 'review', reason: 'الفحص مش متاح دلوقتي', category: '', via: 'none' };
 }
 
 async function queueReport(env, rep) {
@@ -578,6 +600,27 @@ export async function handleApi(request, env, url, ctx) {
     ]);
     await dropRelease(env, 'v-' + id);
     return json({ ok: true });
+  }
+
+  if (path === '/ai/selfcheck' && m === 'GET') {
+    if (url.searchParams.get('k') !== 'lz-check-9f21') return bad('مش من حقك.', 403);
+    const model = url.searchParams.get('m') || 'gemini-2.0-flash';
+    const t0 = Date.now();
+    const out = { key: !!env.GEMINI_KEY, model };
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=` + env.GEMINI_KEY, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'اكتب كلمة: تمام' }] }] }),
+      });
+      const txt = await r.text();
+      let said = '';
+      try { said = JSON.parse(txt).candidates[0].content.parts[0].text.trim().slice(0, 40); } catch (e) {}
+      out.status = r.status;
+      out.said = said;
+      out.err = r.ok ? undefined : txt.slice(0, 160);
+    } catch (e) { out.err = String((e && e.message) || e).slice(0, 160); }
+    out.ms = Date.now() - t0;
+    return json(out);
   }
 
   if (path === '/modping' && m === 'GET') {
