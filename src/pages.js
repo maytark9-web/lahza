@@ -18,6 +18,23 @@ export async function servePoster(request, env, url) {
   });
 }
 
+// صور البوست: نفس الـasset المخزّن، بيتقدّم من الـworker عشان الريبو يفضل خاص
+export async function servePhoto(request, env, url) {
+  const seg = url.pathname.split('/');
+  const id = seg[2] || '';
+  const n = Number(seg[3]);
+  const v = await videoOf(env, id);
+  if (!v || v.hidden || !Array.isArray(v.imgs) || !v.imgs[n]) return new Response('', { status: 404 });
+  const r = await fetch(v.imgs[n].url, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
+  if (!r.ok) return new Response('', { status: 502 });
+  return new Response(r.body, {
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+  });
+}
+
 const SERVE_WINDOW = 6 * 1024 * 1024; // أقصى نافذة في الرد الواحد
 
 function rangeOf(header, total) {

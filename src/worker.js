@@ -1,5 +1,5 @@
 import { handleApi, moderate } from './api.js';
-import { serveMedia, servePoster, serveSharePage } from './pages.js';
+import { serveMedia, servePhoto, servePoster, serveSharePage } from './pages.js';
 
 // هيدرات أمان على كل الردود. الـ CSP مشدّد على السكربت (self بس) ومرن على
 // الصور والخطوط والفيديو عشان ما نكسرش حاجة شغالة.
@@ -99,6 +99,7 @@ export default {
       if (p.startsWith('/api/')) return harden(await handleApi(request, env, url, ctx));
       if (p.startsWith('/media/')) return harden(await serveMedia(request, env, url));
       if (p.startsWith('/poster/')) return harden(await servePoster(request, env, url));
+      if (p.startsWith('/pimg/')) return harden(await servePhoto(request, env, url));
       if (p.startsWith('/v/')) return harden(await serveSharePage(request, env, url));
       if (p === '/favicon.ico') return Response.redirect(url.origin + '/icon.svg', 302);
       const res = await env.ASSETS.fetch(request);

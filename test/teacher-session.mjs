@@ -1,0 +1,14 @@
+const BASE = 'https://lahza-20n.pages.dev';
+const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '01140926549', pass: 'Eslam Roshdy' }) });
+const ck = (r.headers.get('set-cookie') || '').split(';')[0];
+const H = { Cookie: ck };
+const g = async (p) => { const x = await fetch(BASE + p, { headers: H }); return { s: x.status, b: await x.json().catch(() => ({})) }; };
+const out = [];
+const p = await g('/api/profile?h=islamroshdy3');
+out.push(['profile', p.s, { handle: p.b.user && p.b.user.handle, name: p.b.user && p.b.user.name, badge: p.b.user && p.b.user.badge, teacher: p.b.user && p.b.user.teacher, counts: p.b.counts }]);
+const f = await g('/api/feed?tab=foryou');
+const mine = (f.b.items || []).filter((v) => v.handle === 'islamroshdy3').map((v) => ({ h: v.handle, ab: v.ab, tch: v.tch, tn: v.tn }));
+out.push(['feed', f.s, { total: (f.b.items || []).length, mine }]);
+const me = await g('/api/me');
+out.push(['me', me.s, me.b.user ? { handle: me.b.user.handle, teacher: me.b.user.teacher, badge: me.b.user.badge } : me.b]);
+console.log(JSON.stringify(out, null, 1));

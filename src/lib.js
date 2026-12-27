@@ -22,19 +22,64 @@ export function json(data, status = 200, extra = {}) {
 export const bad = (msg, status = 400) => json({ error: msg }, status);
 
 // ---------- KV ----------
+// المخزن بقى D1 (جدول kvstore) عشان حدود الكتابة اليومية في KV كانت بتوقف النشر.
+// القراءة: D1 الأول وبعدين KV للبيانات القديمة اللي لسه ما اتنقلتش.
 export const kv = {
   async get(env, key) {
+    if (env.DB) {
+      try {
+        const r = await env.DB.prepare('SELECT val FROM kvstore WHERE key=?').bind(key).first();
+        if (r && r.val != null) return JSON.parse(r.val);
+      } catch (e) {}
+    }
     return env.KV.get(key, 'json');
   },
   async many(env, keys) {
-    if (!keys.length) return new Map();
-    return env.KV.get(keys, 'json');
+    const out = new Map();
+    if (!keys.length) return out;
+    if (env.DB) {
+      try {
+        for (let i = 0; i < keys.length; i += 50) {
+          const chunk = keys.slice(i, i + 50);
+          const q = `SELECT key,val FROM kvstore WHERE key IN (${chunk.map(() => '?').join(',')})`;
+          const r = await env.DB.prepare(q).bind(...chunk).all();
+          for (const row of r.results || []) {
+            try { out.set(row.key, JSON.parse(row.val)); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+    const miss = keys.filter((k) => !out.has(k));
+    if (miss.length) {
+      try {
+        const m = await env.KV.get(miss, 'json');
+        if (m instanceof Map) {
+          for (const [k, v] of m) if (v != null) out.set(k, v);
+        } else if (m && typeof m === 'object') {
+          for (const k of miss) if (m[k] != null) out.set(k, m[k]);
+        }
+      } catch (e) {}
+    }
+    return out;
   },
   async put(env, key, val) {
-    await env.KV.put(key, JSON.stringify(val));
+    const s = JSON.stringify(val);
+    if (env.DB) {
+      try {
+        await env.DB.prepare(
+          'INSERT INTO kvstore (key,val,updated) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET val=excluded.val, updated=excluded.updated'
+        ).bind(key, s, now()).run();
+        return 'd1';
+      } catch (e) {}
+    }
+    await env.KV.put(key, s);
+    return 'kv';
   },
   async del(env, key) {
-    await env.KV.delete(key);
+    if (env.DB) {
+      try { await env.DB.prepare('DELETE FROM kvstore WHERE key=?').bind(key).run(); } catch (e) {}
+    }
+    try { await env.KV.delete(key); } catch (e) {}
   },
 };
 

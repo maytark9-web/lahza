@@ -134,6 +134,7 @@ h2{font-size:17px}
 .vBadge{display:inline-block;width:17px;height:17px;margin-inline-start:5px;vertical-align:-3px;line-height:0}
 .vBadge svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
 .tChip{display:inline-block;margin-inline-start:5px;padding:1px 7px;border-radius:999px;background:rgba(226,174,56,.16);color:#E2AE38;font-size:10.5px;font-weight:700;vertical-align:1px;border:1px solid rgba(226,174,56,.5);letter-spacing:.2px}
+.tChip.cChip{background:rgba(139,124,255,.16);color:#A99BFF;border-color:rgba(139,124,255,.5)}
 .vb-gold{color:#E2AE38}.vb-blue{color:#37A9EA}.vb-black{color:#121212}
 .avWrap{position:relative}
 .who .avBadge,.cm .avBadge{width:14px;height:14px;top:-2px;right:-2px}
@@ -419,3 +420,17 @@ h2{font-size:17px}
 .adCard p{margin:0 0 14px;font-size:13.5px;line-height:1.6;color:#c8ccd6}
 .adCta{width:100%;border:0;border-radius:12px;padding:13px;color:#fff;font-weight:800;font-size:15px}
 .adClose{position:absolute;top:calc(14px + env(safe-area-inset-top));left:14px;z-index:3;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.5);border:0;color:#fff;font-size:15px}
+
+/* ---------- بوست صور ---------- */
+.pCar{position:absolute;inset:0;overflow:hidden;background:#000}
+.pTrack{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.pTrack::-webkit-scrollbar{display:none}
+.pImg{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always;background:#000}
+.pCount{position:absolute;top:14px;left:14px;z-index:6;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;backdrop-filter:blur(6px)}
+.pDots{position:absolute;left:0;right:0;bottom:calc(var(--metaH,120px) + 10px);z-index:6;display:flex;gap:5px;justify-content:center;pointer-events:none}
+.pDots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.45);display:block}
+.pDots i.on{background:#fff;width:7px;height:7px}
+.pTag{display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-size:10.5px;font-weight:700;vertical-align:1px}
+.pTag svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pCell{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.5);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px}
+.item.photoItem .bar{display:none}

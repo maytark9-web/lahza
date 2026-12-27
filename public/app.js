@@ -52,7 +52,12 @@ function badgeHtml(b) {
   const ttl = b === 'gold' ? 'حساب رسمي' : 'موثّق';
   return `<span class="vBadge vb-${b}" title="${ttl}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${SEAL}" fill="currentColor"/><path d="M13.4 20.4l4.7 4.9 9-10.6" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 }
-function teacherChip(on) { return on ? '<span class="tChip">مدرّس</span>' : ''; }
+function acctChip(o) {
+  if (!o) return '';
+  if (o.center) return '<span class="tChip cChip">سنتر</span>';
+  if (o.teacher) return '<span class="tChip">مدرّس</span>';
+  return '';
+}
 /* ---------- صورة افتراضية حسب الاسم ---------- */
 const NAMES_F = new Set(['مريم','فاطمة','فاطمه','عائشة','عايشه','خديجة','خديجه','سارة','ساره','نورهان','ندى','ندي','هبة','هبه','سلمى','سلمي','ياسمين','رنا','دينا','منى','مني','أميرة','اميرة','شيماء','إيمان','ايمان','هدى','هدي','سعاد','سماح','ريهام','نهى','نهي','رانيا','مروة','مروه','ولاء','إسراء','اسراء','آية','ايه','اية','جنى','جني','حبيبة','حبيبه','ملك','رودينا','مارينا','بسمة','بسمه','أسماء','اسماء','أمل','امل','نادية','ناديه','سها','سارة','مي','مى','لمياء','لبنى','عبير','غادة','غاده','رشا','سمر','هند','حنان','نسرين','شروق','إسراء','نرمين','بثينة','بثينه','زينب','رقية','رقيه','صفاء','وفاء','سناء','دعاء','آلاء','الاء','سلمى','ليلى','ليلي','نجلاء','عزة','عزه','فاتن','سميرة','سميره','نعمة','نعمه','هالة','هاله','صفية','صفيه','آمنة','امنه','جميلة','جميله','كاملة','زهرة','زهره','وردة','ورده','ياسمينا','تسنيم','جويرية','حنين','رغد','شهد','لجين','ريم','دانة','دانه','لمار','جود','جنى','لينا','لين','مايا','نور','نورا','نهال','إنجي','انجي','ماريان','فيرونيا','كريستين','ميرا','ساندى','سندس'])
 const NAMES_M = new Set(['محمد','احمد','أحمد','محمود','مصطفى','مصطفي','علي','عمر','يوسف','ابراهيم','إبراهيم','كريم','حسن','حسين','طارق','خالد','سعيد','سيد','عادل','علاء','هشام','شريف','عمرو','أنس','انس','زياد','ياسين','مروان','رامي','نادر','وليد','فادي','مينا','بيشوي','جورج','ماجد','سامح','تامر','صلاح','رأفت','رافت','عبدالله','عبدالرحمن','حمزة','حمزه','اسلام','إسلام','بكر','مؤمن','مومن','ايمن','أيمن','سيف','حاتم','شادي','رائد','مهدي','جواد','ادهم','آدم','ادم','مالك','مازن','سمير','فؤاد','رجب','صابر','شعبان','فرمضان','منصور','معتز','مصعب','نور الدين','ايهاب','إيهاب','اسامه','أسامة','اسامة','خليل','داود','زكي','سامي','سليمان','شوقي','صالح','ضياء','عاطف','عباس','عصام','عماد','فتحي','كمال','لطفي','مجدي','محسن','مختار','مدحت','مراد','مصطفى','منير','نبيل','نصر','نعمان','وجدي','وسام','ياسر','يحيى','يعقوب','يونس','حمدي','راضي','رفعت','رمضان','سعد','سلامة','شعبان','طلعت','عادل','عبد العزيز','عبدالعزيز','عز','علوي','فارس','قاسم','منتصر','مهند','ناجي','هاني','هيثم','وائل','ياسر'])
@@ -463,8 +468,14 @@ function itemEl(v, i) {
   const chipList = (v.sl && v.sl.length ? v.sl : (v.tags || []).slice(0, 2)).slice(0, 5);
   const landscape = !!(v.w && v.h && v.w > v.h);
   const chips = chipList.map((q) => `<button class="chipSearch" data-search="${escapeHtml(q)}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4.1 4.1"/></svg>${t('feed.searchChip')} ${escapeHtml(q)}</button>`).join('');
+  const photoPost = v.type === 'photo' && Array.isArray(v.imgs) && v.imgs.length;
+  if (photoPost) el.classList.add('photoItem');
+  const carousel = photoPost ? `<div class="pCar" data-n="${v.imgs.length}">
+      <div class="pTrack">${v.imgs.map((im, k) => `<img class="pImg" src="/pimg/${v.id}/${k}" alt="" ${k ? 'loading="lazy"' : ''} decoding="async" data-hide-on-error>`).join('')}</div>
+      ${v.imgs.length > 1 ? `<span class="pCount">1/${v.imgs.length}</span><span class="pDots">${v.imgs.map((x, k) => `<i class="${k ? '' : 'on'}"></i>`).join('')}</span>` : ''}
+    </div>` : `<div class="poster" style="background-image:url('/poster/${v.id}')"></div>`;
   el.innerHTML = `
-    <div class="poster" style="background-image:url('/poster/${v.id}')"></div>
+    ${carousel}
     ${v.duet ? `<div class="duetTop"><video playsinline muted loop preload="auto" src="/media/${v.duet.id}"></video><span class="duetBy">${v.duet.kind === 'stitch' ? t('duet.stitchTag') : t('duet.tag')} @${escapeHtml(v.duet.handle || '')}</span></div>` : ''}
     <div class="shade"></div>
     <div class="rail">
@@ -483,7 +494,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}${teacherChip(v.tch)}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}${acctChip({ teacher: v.tch, center: v.ctr })}${photoPost ? `<span class="pTag"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 5-4.5 4 3.5 3-2.5 3 3"/></svg>صورة</span>` : ''}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -504,6 +515,19 @@ function itemEl(v, i) {
   el.addEventListener('click', (e) => onItemClick(e, v, el));
   return el;
 }
+
+document.addEventListener('scroll', (e) => {
+  const tr = e.target;
+  if (!tr || !tr.classList || !tr.classList.contains('pTrack')) return;
+  const car = tr.parentElement;
+  if (!car || !car.classList.contains('pCar')) return;
+  const n = Number(car.dataset.n || 1);
+  const w = tr.clientWidth || 1;
+  const i = Math.min(n - 1, Math.max(0, Math.round(Math.abs(tr.scrollLeft) / w)));
+  const c = car.querySelector('.pCount');
+  if (c) c.textContent = (i + 1) + '/' + n;
+  car.querySelectorAll('.pDots i').forEach((d, k) => d.classList.toggle('on', k === i));
+}, true);
 
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -715,6 +739,14 @@ function activate(el) {
   if (i < 0) return;
   S.active = i;
   if (el.classList.contains('adItem')) return;
+  const itemP = (S.items || []).find((x) => x.id === el.dataset.id);
+  if (itemP && itemP.type === 'photo') {
+    el.classList.add('ready');
+    const barP = el.querySelector('.bar i');
+    if (barP) barP.style.width = '0%';
+    if (itemP.sound) startSound(el, itemP.sound);
+    return;
+  }
   let v = el.querySelector('video');
   if (!v) {
     v = document.createElement('video');
@@ -856,7 +888,7 @@ let cmReply = null;
 async function openComments(v) {
   cmVideo = v;
   setReply(null);
-  $('#cmTitle').textContent = `${t('comments.title')} (${fmt(v.comments)})`;
+  $('#cmTitle').innerHTML = `${t('comments.title')} (${fmt(v.comments)})` + (v.type === 'photo' ? ' <span class="pTag">صورة</span>' : '');
   $('#cmList').innerHTML = `<p class="empty">${t('comments.loading')}</p>`;
   $('#comments').hidden = false;
   const r = await api('/api/comments?id=' + v.id);
@@ -886,7 +918,7 @@ function cmHtml(c) {
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
       ${face}
       <div class="txt">
-        <div class="nm"><span dir="ltr">@${escapeHtml(c.handle)}</span>${badgeHtml(c.badge)}${teacherChip(c.teacher)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
+        <div class="nm"><span dir="ltr">@${escapeHtml(c.handle)}</span>${badgeHtml(c.badge)}${acctChip(c)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
         ${c.p ? `<div class="repTo">${t('comments.to')} <span dir="ltr">@${escapeHtml(c.ph || '')}</span></div>` : ''}
         <div class="bd">${escapeHtml(c.text)}</div>
         <div class="cmMeta"><span class="when">${fmtWhen(c.c)}</span><button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button></div>
@@ -1458,7 +1490,7 @@ async function runSearch(raw) {
   if (ppl.length) {
     html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
         <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
-        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${teacherChip(u.teacher)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
+        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${acctChip(u)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
   }
   if (!peopleFirst) {
     if (tgs.length) {
@@ -1525,8 +1557,10 @@ function renderDiscover() {
   bindCells(g);
 }
 function cellHtml(v) {
+  const photo = v.type === 'photo';
   return `<button class="cell" data-id="${v.id}">
     <img src="/poster/${v.id}" alt="" loading="lazy" decoding="async" data-hide-on-error>
+    ${photo ? `<span class="pCell">صورة${Array.isArray(v.imgs) && v.imgs.length > 1 ? ' · ' + v.imgs.length : ''}</span>` : ''}
     <span class="cv"><span dir="ltr">▶ ${fmt(v.views)}</span></span></button>`;
 }
 function bindCells(root) {
@@ -1653,7 +1687,7 @@ function renderConns() {
   }
   list.innerHTML = items.map((u) => `<div class="row cnRow" data-h="${escapeHtml(u.handle)}">
       <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : face(u.name, u.handle)}${avBadge(u.badge)}</i>
-      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${teacherChip(u.teacher)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
+      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}${acctChip(u)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
       ${cnBtn(u)}
       <button class="cnDots2" data-menu="${u.id}" aria-label="المزيد">⋯</button>
     </div>`).join('');
@@ -1746,7 +1780,7 @@ async function openProfile(handle) {
   const u = r.user;
   $('#pAvatar').style.cssText = avStyle(u.handle);
   $('#pAvatar').innerHTML = u.av ? `<img class="pFace" src="${u.av}" alt="">` : `<span class="dFaceWrap">${face(u.name, u.handle)}</span>`;
-  $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge) + teacherChip(u.teacher);
+  $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge) + acctChip(u);
   $('#pAvatar').insertAdjacentHTML('beforeend', avBadge(u.badge));
   $('#pHandle').textContent = '@' + u.handle;
   $('#pHandle').setAttribute('dir', 'ltr');
@@ -1886,6 +1920,9 @@ function openComposer() {
   $('#cPick').hidden = false;
   $('#cEdit').hidden = true;
   $('#cFile').value = '';
+  const pi0 = $('#cPrevImg');
+  if (pi0) { pi0.hidden = true; pi0.removeAttribute('src'); }
+  if ($('#cTitle')) $('#cTitle').textContent = 'فيديو جديد';
   $('#cCap').value = '';
   $('#cHint').textContent = t('composer.hint');
   S.pending = null;
@@ -1901,9 +1938,75 @@ function closeComposer() {
 }
 
 async function onPickFile(e) {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  await useFile(file);
+  const files = Array.from((e.target.files || []));
+  if (!files.length) return;
+  const images = files.filter((f) => /^image\//.test(f.type));
+  if (images.length === files.length) return usePhotos(images);
+  await useFile(files[0]);
+}
+
+// ---------- بوست صور ----------
+const PHOTO_MAX = 35;
+const PHOTO_EDGE = 1440;
+
+function photoBlob(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      try {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const scale = Math.min(1, PHOTO_EDGE / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        cv.toBlob((b) => {
+          URL.revokeObjectURL(url);
+          if (b) resolve({ blob: b, w, h });
+          else reject(new Error('bad image'));
+        }, 'image/jpeg', 0.9);
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
+}
+
+async function usePhotos(files) {
+  $('#composer').hidden = false;
+  if (files.length > PHOTO_MAX) {
+    $('#cHint').textContent = 'أقصى عدد صور في البوست ' + PHOTO_MAX + ' صورة.';
+    return;
+  }
+  $('#cHint').textContent = t('composer.uploading');
+  try {
+    const photos = [];
+    for (const f of files) {
+      if (f.size > 20 * 1024 * 1024) { $('#cHint').textContent = 'فيه صورة أكبر من ٢٠ ميجا.'; return; }
+      const o = await photoBlob(f);
+      photos.push({ ...o, url: URL.createObjectURL(o.blob) });
+    }
+    S.pending = { kind: 'photo', photos };
+    const pv = $('#cPrev');
+    pv.hidden = true;
+    pv.removeAttribute('src');
+    const pi = $('#cPrevImg');
+    pi.src = photos[0].url;
+    pi.hidden = false;
+    if ($('#cTitle')) $('#cTitle').textContent = 'بوست صور';
+    $('#cDur').textContent = photos.length + ' صور';
+    $('#cPick').hidden = true;
+    $('#cEdit').hidden = false;
+    $('#cHint').textContent = '';
+    S.edit = { trim: null, speed: 1, filter: '', overlay: null, sound: null };
+    $('#cPanel').hidden = true;
+    $$('#cTools button').forEach((b) => b.classList.remove('on'));
+  } catch (err) {
+    $('#cHint').textContent = 'الصور ما اتقريتش، جرّب صور تانية.';
+  }
 }
 
 async function useFile(file) {
@@ -2147,11 +2250,12 @@ async function makePoster(file) {
   return blob;
 }
 
-function put(url, blob, type, onProgress) {
+function put(url, blob, type, onProgress, headers) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest();
     x.open('PUT', url);
     x.setRequestHeader('Content-Type', type);
+    if (headers) for (const k of Object.keys(headers)) x.setRequestHeader(k, headers[k]);
     x.upload.onprogress = (e) => e.lengthComputable && onProgress && onProgress(e.loaded / e.total);
     x.onload = () => (x.status >= 200 && x.status < 300 ? res(JSON.parse(x.responseText || '{}')) : rej(new Error(safeErr(x))));
     x.onerror = () => rej(new Error(t('err.network')));
@@ -2173,6 +2277,51 @@ function clearComposerNote() {
 
 function safeErr(x) { try { return JSON.parse(x.responseText).error || t('err.upload'); } catch { return t('err.upload'); } }
 
+
+async function publishPhotos(p, btn, fill, label) {
+  const init = await api('/api/photo/init', { method: 'POST', body: JSON.stringify({ count: p.photos.length }) });
+  let done = 0;
+  const total = p.photos.length;
+  label.textContent = '٠٪';
+  for (let i = 0; i < total; i++) {
+    const ph = p.photos[i];
+    await put('/api/photo/' + init.id + '/' + i, ph.blob, 'image/jpeg', (f) => {
+      const pct = (done + f) / total;
+      fill.style.width = pct * 100 + '%';
+      label.textContent = Math.round(pct * 100) + '٪';
+    }, { 'x-img-w': String(ph.w), 'x-img-h': String(ph.h) });
+    done += 1;
+    fill.style.width = (done / total) * 100 + '%';
+    label.textContent = Math.round((done / total) * 100) + '٪';
+  }
+  label.textContent = t('composer.publishing');
+  const pubRes = await api('/api/photo/' + init.id + '/publish', {
+    method: 'POST',
+    body: JSON.stringify({
+      caption: $('#cCap').value,
+      labels: ($('#cLabels') && $('#cLabels').value) || '',
+      place: ($('#cPlace') && $('#cPlace').value) || '',
+      teacher: ($('#cTeacher') && $('#cTeacher').value) || '',
+      soundId: S.edit && S.edit.sound ? S.edit.sound.id : null,
+    }),
+  });
+  const review = pubRes.review || 'ok';
+  closeComposer();
+  toast(review === 'review' ? t('composer.publishedReview') : t('composer.published'));
+  discoverCache = null;
+  try {
+    const made = await api('/api/profile?h=' + encodeURIComponent(S.me.handle));
+    if (made && made.videos && made.videos[0]) {
+      const rec = recentMine().filter((v) => v.id !== made.videos[0].id);
+      rec.unshift(made.videos[0]);
+      save('lz:recent', rec.slice(0, 12));
+    }
+  } catch (e) {}
+  await loadFeed();
+  S.view = 'feed';
+  go('profile');
+}
+
 async function publish() {
   if (!S.pending) return;
   const btn = $('#cGo');
@@ -2183,6 +2332,7 @@ async function publish() {
   const label = prog.querySelector('span');
   try {
     const p = S.pending;
+    if (p.kind === 'photo') return await publishPhotos(p, btn, fill, label);
     const init = await api('/api/video/init', {
       method: 'POST',
       body: JSON.stringify({ size: p.file.size, d: Math.round(p.dur), w: p.w, h: p.h }),

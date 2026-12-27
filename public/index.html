@@ -200,15 +200,15 @@
   <div id="composer" class="sheetWrap" hidden>
     <div class="sheet">
       <div class="sheetGrip"></div>
-      <h2 data-i18n="composer.title">فيديو جديد</h2>
+      <h2 id="cTitle" data-i18n="composer.title">فيديو جديد</h2>
       <div id="cPick" class="pick">
-        <input id="cFile" type="file" accept="video/*" hidden>
+        <input id="cFile" type="file" accept="video/*,image/*" multiple hidden>
         <button class="primary" id="cRecord" data-i18n="composer.record">صوّر فيديو دلوقتي</button>
         <button class="ghostBtn" id="cChoose" style="border-radius:14px;padding:13px;font-weight:800" data-i18n="composer.pick">اختار من المعرض</button>
         <p class="hint" id="cHint" data-i18n="composer.hint">أقصى حجم ٤٠ ميجا · لحد دقيقتين</p>
       </div>
       <div id="cEdit" hidden>
-        <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><span id="cDur" class="chip"></span></div>
+        <div class="prevWrap"><video id="cPrev" playsinline muted loop></video><img id="cPrevImg" alt="" hidden><span id="cDur" class="chip"></span></div>
         <label class="fld"><span data-i18n="composer.teacher">اسم المدرّس (اختياري)</span><input id="cTeacher" placeholder="مثال: أ. محمد سعيد" data-i18n-ph="composer.teacherPh"></label>
         <label class="fld"><span data-i18n="composer.place">المكان (اختياري)</span><input id="cPlace" placeholder="مثال: القاهرة، الزمالك" data-i18n-ph="composer.placePh"></label>
         <label class="fld"><span data-i18n="composer.labels">كلمات البحث (اختياري)</span><input id="cLabels" placeholder="مثال: قبعة سوداء، تيشيرت جرافيك — افصل بفاصلة" data-i18n-ph="composer.labelsPh"></label>

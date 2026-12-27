@@ -25,7 +25,7 @@ const dbOn = (env) => !!(env && env.DB);
 const rowToUser = (r) => (r ? {
   id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
   hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
-  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who, teacher: r.teacher,
+  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who, teacher: r.teacher, center: r.center,
   prefs: (() => { try { return r.prefs ? JSON.parse(r.prefs) : {}; } catch (e) { return {}; } })(),
 } : null);
 
@@ -123,7 +123,7 @@ async function saveUser(env, u) {
         u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0,
         u.phone || null, u.email || null, u.priv ? 1 : 0, u.cmt_who || 'all', u.dm_who || 'all',
         u.prefs ? JSON.stringify(u.prefs) : null).run();
-      await env.DB.prepare('UPDATE users SET teacher=? WHERE id=?').bind(u.teacher ? 1 : 0, u.id).run();
+      await env.DB.prepare('UPDATE users SET teacher=?, center=? WHERE id=?').bind(u.teacher ? 1 : 0, u.center ? 1 : 0, u.id).run();
       return 'd1';
     } catch (e) {}
   }
@@ -147,9 +147,9 @@ async function authorMarks(env, uids) {
     try {
       for (let i = 0; i < ids.length; i += 80) {
         const chunk = ids.slice(i, i + 80);
-        const q = `SELECT id,bm,dg,teacher FROM users WHERE id IN (${chunk.map(() => '?').join(',')})`;
+        const q = `SELECT id,bm,dg,teacher,center FROM users WHERE id IN (${chunk.map(() => '?').join(',')})`;
         const r = await env.DB.prepare(q).bind(...chunk).all();
-        for (const row of r.results || []) m.set(row.id, { badge: badgeOf({ bm: row.bm, dg: row.dg }), teacher: !!row.teacher });
+        for (const row of r.results || []) m.set(row.id, { badge: badgeOf({ bm: row.bm, dg: row.dg }), teacher: !!row.teacher, center: !!row.center });
       }
       return m;
     } catch (e) {}
@@ -159,7 +159,7 @@ async function authorMarks(env, uids) {
     const docs = await kv.many(env, chunk.map((u) => 'u:' + u));
     chunk.forEach((u, k) => {
       const d = docs instanceof Map ? docs.get('u:' + u) : docs[k];
-      if (d) m.set(u, { badge: badgeOf(d), teacher: !!d.teacher });
+      if (d) m.set(u, { badge: badgeOf(d), teacher: !!d.teacher, center: !!d.center });
     });
   }
   return m;
@@ -171,6 +171,7 @@ async function withBadges(env, items) {
     const v = m.get(it.uid);
     it.ab = (v && v.badge) || null;
     if (v && v.teacher) it.tch = 1;
+    if (v && v.center) it.ctr = 1;
   }
   return items;
 }
@@ -178,7 +179,7 @@ async function withBadges(env, items) {
 function pubUser(u) {
   if (!u) return null;
   const badge = badgeOf(u);
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, teacher: !!u.teacher, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, teacher: !!u.teacher, center: !!u.center, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -244,6 +245,8 @@ function pubVideo(v, me, follows, likedSet) {
     views: (v.st && v.st.v) || 0,
     completes: (v.st && v.st.cp) || 0,
     poster: !!v.poster,
+    type: v.type === 'photo' ? 'photo' : 'video',
+    imgs: Array.isArray(v.imgs) && v.imgs.length ? v.imgs : null,
     liked: likedSet ? likedSet.has(v.id) : false,
     followed: follows ? follows.has(v.uid) : false,
     mine: me ? v.uid === me.id : false,
@@ -568,7 +571,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({
       items: list.map((c) => {
         const mk = marks.get(c.uid) || {};
-        return { ...c, av: avs.get(c.uid) || '', badge: mk.badge || null, teacher: mk.teacher ? 1 : 0 };
+        return { ...c, av: avs.get(c.uid) || '', badge: mk.badge || null, teacher: mk.teacher ? 1 : 0, center: mk.center ? 1 : 0 };
       }),
     });
   }
@@ -776,6 +779,91 @@ export async function handleApi(request, env, url, ctx) {
     ]);
     await dropRelease(env, 'v-' + id);
     return json({ ok: true });
+  }
+
+
+  // ---------- بوست صور (زي تيك توك): لحد 35 صورة ----------
+  if (path === '/photo/init' && m === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const count = Math.max(1, Math.min(35, Number(b.count) || 1));
+    const id = rid(10);
+    await kv.put(env, 'pend:' + id, { id, uid: me.id, c: now(), kind: 'photo', count, imgs: {}, size: 0, d: 0 });
+    return json({ id, count, max: 35 });
+  }
+
+  if (parts[0] === 'photo' && parts[2] && m === 'PUT' && parts.length === 3) {
+    const id = parts[1];
+    const n = Number(parts[2]);
+    if (!Number.isInteger(n) || n < 0 || n > 34) return bad('رقم الصورة غلط.');
+    const p = await kv.get(env, 'pend:' + id);
+    if (!p || p.uid !== me.id || p.kind !== 'photo') return bad('الجلسة انتهت، جرّب ترفع تاني.', 403);
+    const ctype = String(request.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    if (!/^image\/(jpeg|jpg|png|webp)$/.test(ctype)) return bad('الملف لازم يكون صورة.');
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength) return bad('الصورة فاضية.');
+    if (bytes.byteLength > 8 * 1024 * 1024) return bad('أقصى حجم للصورة 8 ميجا.', 413);
+    const url = await putAsset(env, 'v-' + id, id + '.' + n + '.jpg', bytes, 'image/jpeg');
+    const cur = (await kv.get(env, 'pend:' + id)) || p;
+    cur.imgs = cur.imgs || {};
+    cur.imgs[n] = { url, size: bytes.byteLength, w: Number(request.headers.get('x-img-w') || 0) || 0, h: Number(request.headers.get('x-img-h') || 0) || 0 };
+    cur.size = Object.keys(cur.imgs).reduce((a, k) => a + (cur.imgs[k].size || 0), 0);
+    await kv.put(env, 'pend:' + id, cur);
+    return json({ ok: true, n, got: Object.keys(cur.imgs).length });
+  }
+
+  if (parts[0] === 'photo' && parts[2] === 'publish' && m === 'POST') {
+    const id = parts[1];
+    const p = await kv.get(env, 'pend:' + id);
+    if (!p || p.uid !== me.id || p.kind !== 'photo') return bad('الجلسة انتهت.', 403);
+    const have = Object.keys(p.imgs || {}).map(Number).sort((a, b) => a - b);
+    if (!have.length) return bad('ارفع صورة واحدة على الأقل.');
+    if (have.length !== (p.count || have.length)) return bad('فيه صور ما اترفعتش كاملة، جرّب ترفع تاني.');
+    if (have.some((k, i) => k !== i)) return bad('ترتيب الصور مش مظبوط، جرّب ترفع تاني.');
+    const imgs = have.map((k) => ({ url: p.imgs[k].url, w: p.imgs[k].w || 0, h: p.imgs[k].h || 0 }));
+    const b = await request.json().catch(() => ({}));
+    const cap = clean(b.caption, 300);
+    const place = clean(String(b.place || ''), 40);
+    const teacher = clean(String(b.teacher || ''), 40);
+    const labels = (Array.isArray(b.labels) ? b.labels : String(b.labels || '').split(','))
+      .map((x) => clean(String(x || ''), 40))
+      .filter(Boolean)
+      .slice(0, 5);
+    let sound = null;
+    if (b.soundId) {
+      const snd = await kv.get(env, 'snd:' + b.soundId);
+      if (snd) sound = { id: snd.id, title: snd.title, url: snd.url };
+    }
+    const first = imgs[0];
+    const v = {
+      id, uid: me.id, handle: me.h, name: me.n,
+      cap, tags: tagsOf(cap), c: now(), d: 0,
+      w: first.w || 0, h: first.h || 0, sz: p.size || 0, av: me.av || '',
+      trim: null, speed: 1, filter: '', overlay: null, sound, duet: null,
+      sl: labels, pl: place, tn: teacher, beta: b.beta === true,
+      type: 'photo', imgs,
+      file: first.url, poster: true, posterUrl: first.url, ctype: 'image/jpeg',
+    };
+    await kv.put(env, 'v:' + id, v);
+    const checkIt = async () => {
+      const mod = await moderate(env, cap, '');
+      if (mod.verdict === 'ok') return;
+      const cur = (await kv.get(env, 'v:' + id)) || v;
+      cur.mod = mod;
+      if (mod.verdict === 'block') cur.hidden = true;
+      await kv.put(env, 'v:' + id, cur);
+      await queueReport(env, { id: rid(8), vid: id, uid: me.id, handle: me.h, type: 'auto', reason: mod.reason, category: mod.category, verdict: mod.verdict, c: now() });
+    };
+    if (ctx && ctx.waitUntil) ctx.waitUntil(checkIt().catch(() => {}));
+    if (sound) {
+      const snd2 = await kv.get(env, 'snd:' + sound.id);
+      if (snd2) { snd2.uses = (snd2.uses || 0) + 1; await kv.put(env, 'snd:' + sound.id, snd2); }
+    }
+    const [vl, uv] = await Promise.all([kv.get(env, VINDEX), kv.get(env, 'uv:' + me.id)]);
+    const nvl = [id, ...((vl || []).filter((x) => x !== id))].slice(0, 1500);
+    const nuv = [id, ...((uv || []).filter((x) => x !== id))].slice(0, 500);
+    await Promise.all([kv.put(env, VINDEX, nvl), kv.put(env, 'uv:' + me.id, nuv), kv.del(env, 'pend:' + id)]);
+    await notifyMentions(env, cap, { uid: me.id, handle: me.h, name: me.n }, id);
+    return json({ video: (await withBadges(env, [pubVideo(v, me, new Set(), new Set())]))[0], review: 'pending' });
   }
 
   if (path === '/ai/selfcheck' && m === 'GET') {
