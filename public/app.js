@@ -397,7 +397,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}${avBadge(v.ab)}</i>@${escapeHtml(v.handle)}${badgeHtml(v.ab)}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${initial(v.name || v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -792,8 +792,8 @@ function cmHtml(c) {
   return `<div class="cm" data-cid="${c.id}" data-ch="${escapeHtml(c.handle)}">
       ${face}
       <div class="txt">
-        <div class="nm">@${escapeHtml(c.handle)}${badgeHtml(c.badge)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
-        ${c.p ? `<div class="repTo">${t('comments.to')} @${escapeHtml(c.ph || '')}</div>` : ''}
+        <div class="nm"><span dir="ltr">@${escapeHtml(c.handle)}</span>${badgeHtml(c.badge)}${byOwner ? ` <span class="cmBadge">${ICON.heart}${t('comments.creator')}</span>` : ''}</div>
+        ${c.p ? `<div class="repTo">${t('comments.to')} <span dir="ltr">@${escapeHtml(c.ph || '')}</span></div>` : ''}
         <div class="bd">${escapeHtml(c.text)}</div>
         <div class="cmMeta"><span class="when">${fmtWhen(c.c)}</span><button class="cmReply" data-reply="${c.id}">${t('comments.reply')}</button></div>
       </div>
@@ -956,7 +956,7 @@ async function loadBeta() {
     <p class="hint" style="text-align:start;margin:0 0 8px">علّم على اللي عايز تسيبه، والباقي يتمسح.</p>
     <div id="betaList">${items.map((v) => `<label class="row" style="gap:10px">
       <input type="checkbox" data-keep="${v.id}" style="width:20px;height:20px;accent-color:var(--a1)">
-      <div class="body"><div class="t1">@${escapeHtml(v.handle || '')}</div><div class="t2">${escapeHtml((v.cap || '').slice(0, 70))}</div></div>
+      <div class="body"><div class="t1"><span dir="ltr">@${escapeHtml(v.handle || '')}</span></div><div class="t2">${escapeHtml((v.cap || '').slice(0, 70))}</div></div>
     </label>`).join('')}</div>
     <button class="primary" id="betaPurge" style="margin-top:10px">امسح البيتا ما عدا المعلّم</button>`;
   $('#betaPurge').addEventListener('click', async () => {
@@ -1057,7 +1057,7 @@ function renderThreads(items) {
   el.innerHTML = items.map((t) => `
     <button class="row" data-uid="${t.uid}" data-name="${escapeHtml(t.name || t.handle)}">
       <i class="av" style="${avStyle(t.handle)}">${initial(t.name || t.handle)}</i>
-      <div class="body"><div class="t1">${escapeHtml(t.name || t.handle)} <span style="color:var(--dim2);font-weight:500">@${escapeHtml(t.handle)}</span></div>
+      <div class="body"><div class="t1">${escapeHtml(t.name || t.handle)} <span style="color:var(--dim2);font-weight:500" dir="ltr">@${escapeHtml(t.handle)}</span></div>
       <div class="t2">${escapeHtml(t.last || '')}</div></div>
       ${t.unread ? `<span class="badge">${t.unread}</span>` : ''}
     </button>`).join('');
@@ -1174,7 +1174,7 @@ async function runSearch(raw) {
   if (ppl.length) {
     html += srSection(`${t('sr.people')} (${ppl.length})`, ppl.map((u) => `<button class="row" data-h="${escapeHtml(u.handle)}">
         <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
-        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div></button>`).join(''));
+        <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div></button>`).join(''));
   }
   if (!peopleFirst) {
     if (tgs.length) {
@@ -1201,7 +1201,7 @@ async function runSearch(raw) {
     if (cms.length) {
       html += srSection(`${t('sr.comments')} (${cms.length})`, cms.map((x) => `<button class="row" data-cmt="${escapeHtml(x.vid)}">
           <i class="av" style="${avStyle(x.handle)}">${initial(x.name || x.handle)}</i>
-          <div class="body"><div class="t1">${escapeHtml(x.text)}</div><div class="t2">@${escapeHtml(x.handle)}</div></div></button>`).join(''));
+          <div class="body"><div class="t1">${escapeHtml(x.text)}</div><div class="t2"><span dir="ltr">@${escapeHtml(x.handle)}</span></div></div></button>`).join(''));
     }
   }
   if (!html) html = `<p class="empty">${t('discover.none')}</p>`;
@@ -1320,6 +1320,7 @@ async function openConns(handle, tab) {
   CN.manage = false;
   go('conns');
   $('#cnTitle').textContent = '@' + handle;
+  $('#cnTitle').setAttribute('dir', 'ltr');
   $('#cnQ').value = '';
   $('#cnSort').textContent = 'الترتيب حسب الافتراضي ▾';
   $('#cnManage').classList.remove('on');
@@ -1368,7 +1369,7 @@ function renderConns() {
   }
   list.innerHTML = items.map((u) => `<div class="row cnRow" data-h="${escapeHtml(u.handle)}">
       <i class="av avWrap" style="${avStyle(u.handle)}">${u.av ? `<img class="cmFace" src="${u.av}" alt="">` : initial(u.name || u.handle)}${avBadge(u.badge)}</i>
-      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2">@${escapeHtml(u.handle)}</div></div>
+      <div class="body"><div class="t1">${escapeHtml(u.name || u.handle)}${badgeHtml(u.badge)}</div><div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span></div></div>
       ${cnBtn(u)}
       <button class="cnDots2" data-menu="${u.id}" aria-label="المزيد">⋯</button>
     </div>`).join('');
@@ -1448,6 +1449,7 @@ async function openProfile(handle) {
   $('#pName').innerHTML = escapeHtml(u.name || u.handle) + badgeHtml(u.badge);
   $('#pAvatar').insertAdjacentHTML('beforeend', avBadge(u.badge));
   $('#pHandle').textContent = '@' + u.handle;
+  $('#pHandle').setAttribute('dir', 'ltr');
   $('#pStats').innerHTML = `
     <div><b>${fmt(r.counts.videos)}</b><span>${t('profile.videos')}</span></div>
     <div class="statTap" data-cn="followers"><b>${fmt(r.counts.followers)}</b><span>${t('profile.followers')}</span></div>

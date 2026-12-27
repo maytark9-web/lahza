@@ -800,7 +800,14 @@ export async function handleApi(request, env, url, ctx) {
       const listed = await env.KV.list({ prefix: 'u:', limit: 500 });
       const all = listed.keys.map((k) => k.name.slice(2)).filter((x) => x !== me.id && !mine.has(x));
       const docs = await kv.many(env, all.map((x) => 'u:' + x));
-      const cand = all.map((x) => (docs instanceof Map ? docs.get('u:' + x) : null)).filter(Boolean);
+      const vids = await kv.many(env, all.map((x) => 'uv:' + x));
+      const cand = all
+        .map((x) => (docs instanceof Map ? docs.get('u:' + x) : null))
+        .filter((d) => {
+          if (!d) return false;
+          const nv = vids instanceof Map ? (vids.get('uv:' + d.id) || []).length : 0;
+          return d.gold || (d.fc || 0) > 0 || nv > 0;
+        });
       cand.sort((a, b) => (b.fc || 0) - (a.fc || 0));
       ids = cand.slice(0, 40).map((d) => d.id);
     }
