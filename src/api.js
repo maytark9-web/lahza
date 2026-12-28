@@ -1169,6 +1169,76 @@ export async function handleApi(request, env, url, ctx) {
     return json({ ok: true, banned: !!target.banned, warns: Number(target.warns) || 0 });
   }
 
+  // ---------- استيراد صور قناة السنتر من تيليجرام ----------
+  if (path === '/admin/tg-import' && m === 'POST') {
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
+    const owner = await userByHandle(env, 'saydkhairy');
+    if (!owner) return bad('حساب السنتر مش موجود.', 404);
+    const b = await request.json().catch(() => ({}));
+    const want = Math.max(1, Math.min(5, Number(b.limit) || 2));
+    let html = '';
+    try {
+      const r = await fetch('https://t.me/s/saydkhairy', { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PlusBot/1.0)' } });
+      html = await r.text();
+    } catch (e) {
+      return bad('مش قادر أوصل لقناة تيليجرام دلوقتي.', 502);
+    }
+    const blocks = html.split('tgme_widget_message_wrap').slice(1);
+    const found = [];
+    for (const blk of blocks) {
+      const idm = /data-post="saydkhairy\/(\d+)"/.exec(blk);
+      const ph = /background-image:url\('([^']+)'\)/.exec(blk);
+      if (!idm || !ph) continue;
+      let text = '';
+      const tm = /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/.exec(blk) || /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(blk);
+      if (tm) {
+        text = tm[1]
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ')
+          .trim();
+      }
+      found.push({ postId: idm[1], img: ph[1], text });
+    }
+    if (!found.length) return bad('مفيش منشورات بصور في القناة دلوقتي.', 404);
+    const made = [];
+    let skipped = 0;
+    for (const f of found.slice(-want * 2)) {
+      if (made.length >= want) break;
+      if (await kv.get(env, 'tgi:' + f.postId)) { skipped++; continue; }
+      let bytes;
+      try {
+        const ir = await fetch(f.img);
+        if (!ir.ok) continue;
+        bytes = await ir.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 8 * 1024 * 1024) continue;
+      } catch (e) { continue; }
+      const id = rid(10);
+      const url = await putAsset(env, 'v-' + id, id + '.0.jpg', bytes, 'image/jpeg');
+      const cap = (f.text || 'من قناة سنتر الانشا عشرين').slice(0, 300);
+      const overlayText = (f.text || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+      const v = {
+        id, uid: owner.id, handle: owner.h, name: owner.n,
+        cap, tags: tagsOf(cap), c: now(), d: 0, w: 0, h: 0, sz: bytes.byteLength, av: owner.av || '',
+        trim: null, speed: 1, filter: '', overlay: overlayText ? { text: overlayText, pos: 'mid', color: '#ffffff' } : null,
+        sound: null, duet: null, sl: ['سنتر الانشا عشرين'], pl: '', tn: '', beta: false,
+        type: 'photo', imgs: [{ url, w: 0, h: 0 }],
+        file: url, poster: true, posterUrl: url, ctype: 'image/jpeg',
+        src: 'telegram', tg: f.postId,
+      };
+      await kv.put(env, 'v:' + id, v);
+      const [vl, uv] = await Promise.all([kv.get(env, VINDEX), kv.get(env, 'uv:' + owner.id)]);
+      await Promise.all([
+        kv.put(env, VINDEX, [id, ...((vl || []).filter((x) => x !== id))].slice(0, 1500)),
+        kv.put(env, 'uv:' + owner.id, [id, ...((uv || []).filter((x) => x !== id))].slice(0, 500)),
+        kv.put(env, 'tgi:' + f.postId, id),
+      ]);
+      made.push({ id, post: f.postId, cap: cap.slice(0, 40) });
+    }
+    return json({ ok: true, made, skipped, found: found.length });
+  }
+
   if (path === '/admin/sweep' && m === 'POST') {
     if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     if (!dbOn(env)) return bad('قاعدة البيانات مش متاحة.');

@@ -1249,7 +1249,7 @@ async function loadAdmUsers() {
   let items = [];
   try { items = (await api('/api/admin/users')).items || []; } catch (e) { el.innerHTML = '<p class="empty">' + escapeHtml(e.message) + '</p>'; return; }
   if (!items.length) { el.innerHTML = '<p class="empty">مفيش حسابات.</p>'; return; }
-  el.innerHTML = items.map((u) => `
+  el.innerHTML = `<button class="primary" id="tgImport" style="margin:4px 0 10px">استورد آخر منشورات قناة السنتر (تيليجرام)</button>` + items.map((u) => `
     <div class="row" style="align-items:flex-start">
       <div class="body">
         <div class="t1">${escapeHtml(u.name || u.handle)} ${badgeHtml(u.bm)}${u.center ? '<span class="tChip cChip">سنتر</span>' : u.teacher ? '<span class="tChip">مدرّس</span>' : ''}
@@ -1262,6 +1262,16 @@ async function loadAdmUsers() {
         </div>
       </div>
     </div>`).join('');
+  const tg = $('#tgImport');
+  if (tg) tg.addEventListener('click', async () => {
+    tg.disabled = true;
+    tg.textContent = 'بيستورد…';
+    try {
+      const r = await api('/api/admin/tg-import', { method: 'POST', body: JSON.stringify({ limit: 2 }) });
+      toast('اتنشر ' + (r.made || []).length + ' منشور من القناة');
+      openAdmin();
+    } catch (e) { toast(e.message); tg.disabled = false; tg.textContent = 'استورد آخر منشورات قناة السنتر (تيليجرام)'; }
+  });
   $$('#admUsers [data-uact]').forEach((b) => b.addEventListener('click', async () => {
     const act = b.dataset.uact;
     const reason = 'محتوى مخالف';
