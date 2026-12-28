@@ -1231,11 +1231,53 @@ async function openAdmin() {
   $('#vInbox').hidden = true; $('#vThread').hidden = true; $('#vSound').hidden = true; $('#vDoc').hidden = true;
   $('#vAdmin').hidden = false; $('#tabbar').hidden = true;
   $('#admList').innerHTML = '<p class="empty">بتحمّل…</p>';
+  $$('#admTabs button').forEach((b) => b.classList.toggle('on', b.dataset.at === (S.admTab || 'reports')));
+  $$('#admTabs button').forEach((b) => { b.onclick = () => { S.admTab = b.dataset.at; openAdmin(); }; });
+  $('#admList').hidden = (S.admTab || 'reports') !== 'reports';
+  $('#admUsers').hidden = (S.admTab || 'reports') !== 'users';
   try {
     const r = await api('/api/admin/queue');
     renderAdmin(r.items || []);
     loadBeta();
+    if ((S.admTab || 'reports') === 'users') loadAdmUsers();
   } catch (e) { $('#admList').innerHTML = '<p class="empty">' + escapeHtml(e.message) + '</p>'; }
+}
+
+async function loadAdmUsers() {
+  const el = $('#admUsers');
+  el.innerHTML = '<p class="empty">بتحمّل…</p>';
+  let items = [];
+  try { items = (await api('/api/admin/users')).items || []; } catch (e) { el.innerHTML = '<p class="empty">' + escapeHtml(e.message) + '</p>'; return; }
+  if (!items.length) { el.innerHTML = '<p class="empty">مفيش حسابات.</p>'; return; }
+  el.innerHTML = items.map((u) => `
+    <div class="row" style="align-items:flex-start">
+      <div class="body">
+        <div class="t1">${escapeHtml(u.name || u.handle)} ${badgeHtml(u.bm)}${u.center ? '<span class="tChip cChip">سنتر</span>' : u.teacher ? '<span class="tChip">مدرّس</span>' : ''}
+          ${u.banned ? '<span class="tChip" style="background:rgba(255,0,4,.16);color:#ff5a5d;border-color:rgba(255,0,4,.5)">محظور</span>' : ''}</div>
+        <div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span> · ${u.posts} بوست · إنذارات: ${u.warns || 0}${u.warnsTotal ? ' (إجمالي ' + u.warnsTotal + ')' : ''}</div>
+        <div class="chips" style="margin-top:8px">
+          <button data-uact="warn" data-uid="${u.id}" data-h="${escapeHtml(u.handle)}">إنذار</button>
+          ${u.banned ? `<button data-uact="unban" data-uid="${u.id}">فك الحظر</button>` : `<button data-uact="ban" data-uid="${u.id}" data-h="${escapeHtml(u.handle)}" style="border-color:var(--like);color:var(--like)">حظر</button>`}
+          ${(u.warns || u.warnsTotal) ? `<button data-uact="clear" data-uid="${u.id}">مسح الإنذارات</button>` : ''}
+        </div>
+      </div>
+    </div>`).join('');
+  $$('#admUsers [data-uact]').forEach((b) => b.addEventListener('click', async () => {
+    const act = b.dataset.uact;
+    const reason = 'محتوى مخالف';
+    if (act === 'ban' && !confirm('تحظر @' + (b.dataset.h || '') + '؟ مش هيقدر يدخل تاني.')) return;
+    b.disabled = true;
+    try {
+      if (act === 'warn') {
+        const w = await api('/api/admin/warn', { method: 'POST', body: JSON.stringify({ uid: b.dataset.uid, reason: reason || 'محتوى مخالف' }) });
+        toast('إنذار ' + w.warns + ' من 3' + (w.banned ? ' — اتحظر' : ''));
+      } else {
+        await api('/api/admin/user', { method: 'POST', body: JSON.stringify({ uid: b.dataset.uid, action: act }) });
+        toast(act === 'ban' ? 'اتحظر' : act === 'unban' ? 'اتفك الحظر' : 'الإنذارات اتمسحت');
+      }
+      loadAdmUsers();
+    } catch (e) { toast(e.message); b.disabled = false; }
+  }));
 }
 
 function renderAdmin(items) {

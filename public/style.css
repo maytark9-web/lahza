@@ -434,3 +434,6 @@ h2{font-size:17px}
 .pTag svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pCell{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.5);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px}
 .item.photoItem .bar{display:none}
+
+/* أزرار لوحة الإدارة جوه صف الحساب */
+#admUsers .chips, #admList .chips{position:static;inset:auto;bottom:auto;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;z-index:auto}

@@ -1127,6 +1127,48 @@ export async function handleApi(request, env, url, ctx) {
     return json({ ok: true, warns: target.warns, banned });
   }
 
+  // ---------- إدارة الحسابات: تحذير/حظر/فك ----------
+  if (path === '/admin/users' && m === 'GET') {
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
+    if (!dbOn(env)) return bad('قاعدة البيانات مش متاحة.');
+    const rows = await env.DB.prepare(
+      `SELECT u.id,u.handle,u.name,u.warns,u.banned,u.teacher,u.center,u.fc,u.bm,
+        (SELECT count(*) FROM videos v WHERE v.uid=u.id AND (v.hidden IS NULL OR v.hidden=0)) AS posts,
+        (SELECT count(*) FROM warnings w WHERE w.uid=u.id) AS warnsTotal
+       FROM users u ORDER BY u.banned DESC, u.warns DESC, u.created ASC LIMIT 200`
+    ).all();
+    return json({ items: rows.results || [] });
+  }
+
+  if (path === '/admin/user' && m === 'POST') {
+    if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
+    const b = await request.json().catch(() => ({}));
+    const target = await userById(env, String(b.uid || ''));
+    if (!target) return bad('المستخدم مش موجود.', 404);
+    if (target.id === me.id) return bad('مش ممكن تحظر حسابك.', 400);
+    const action = String(b.action || '');
+    if (action === 'ban') {
+      target.banned = 1;
+      await saveUser(env, target);
+      await pushNotif(env, target.id, {
+        type: 'warn',
+        from: { uid: me.id, handle: me.h, name: 'إدارة بلس' },
+        text: 'الحساب اتحظر من إدارة بلس. لو ده غلط، كلّم الإدارة.',
+      });
+    } else if (action === 'unban') {
+      target.banned = 0;
+      target.warns = 0;
+      await saveUser(env, target);
+    } else if (action === 'clear') {
+      target.warns = 0;
+      await saveUser(env, target);
+      await env.DB.prepare('DELETE FROM warnings WHERE uid=?').bind(target.id).run().catch(() => {});
+    } else {
+      return bad('إجراء غير معروف.');
+    }
+    return json({ ok: true, banned: !!target.banned, warns: Number(target.warns) || 0 });
+  }
+
   if (path === '/admin/sweep' && m === 'POST') {
     if (!(await isAdmin(env, me))) return bad('مش من حقك.', 403);
     if (!dbOn(env)) return bad('قاعدة البيانات مش متاحة.');
