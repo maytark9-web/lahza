@@ -25,7 +25,7 @@ const dbOn = (env) => !!(env && env.DB);
 const rowToUser = (r) => (r ? {
   id: r.id, h: r.handle, n: r.name, s: r.salt, p: r.pass, bio: r.bio, av: r.av,
   hue: r.hue, c: r.created, fc: r.fc, bm: r.bm, dg: r.dg, banned: r.banned, warns: r.warns,
-  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who, teacher: r.teacher, center: r.center,
+  phone: r.phone, email: r.email, priv: r.priv, cmt_who: r.cmt_who, dm_who: r.dm_who, teacher: r.teacher, center: r.center, rank: r.rank || '',
   prefs: (() => { try { return r.prefs ? JSON.parse(r.prefs) : {}; } catch (e) { return {}; } })(),
 } : null);
 
@@ -123,7 +123,7 @@ async function saveUser(env, u) {
         u.fc || 0, u.bm || null, u.dg || null, u.banned ? 1 : 0, u.warns || 0,
         u.phone || null, u.email || null, u.priv ? 1 : 0, u.cmt_who || 'all', u.dm_who || 'all',
         u.prefs ? JSON.stringify(u.prefs) : null).run();
-      await env.DB.prepare('UPDATE users SET teacher=?, center=? WHERE id=?').bind(u.teacher ? 1 : 0, u.center ? 1 : 0, u.id).run();
+      await env.DB.prepare('UPDATE users SET teacher=?, center=?, rank=? WHERE id=?').bind(u.teacher ? 1 : 0, u.center ? 1 : 0, u.rank || null, u.id).run();
       return 'd1';
     } catch (e) {}
   }
@@ -147,9 +147,9 @@ async function authorMarks(env, uids) {
     try {
       for (let i = 0; i < ids.length; i += 80) {
         const chunk = ids.slice(i, i + 80);
-        const q = `SELECT id,bm,dg,teacher,center FROM users WHERE id IN (${chunk.map(() => '?').join(',')})`;
+        const q = `SELECT id,bm,dg,teacher,center,rank FROM users WHERE id IN (${chunk.map(() => '?').join(',')})`;
         const r = await env.DB.prepare(q).bind(...chunk).all();
-        for (const row of r.results || []) m.set(row.id, { badge: badgeOf({ bm: row.bm, dg: row.dg }), teacher: !!row.teacher, center: !!row.center });
+        for (const row of r.results || []) m.set(row.id, { badge: badgeOf({ bm: row.bm, dg: row.dg }), teacher: !!row.teacher, center: !!row.center, senior: row.rank === 'senior' });
       }
       return m;
     } catch (e) {}
@@ -159,7 +159,7 @@ async function authorMarks(env, uids) {
     const docs = await kv.many(env, chunk.map((u) => 'u:' + u));
     chunk.forEach((u, k) => {
       const d = docs instanceof Map ? docs.get('u:' + u) : docs[k];
-      if (d) m.set(u, { badge: badgeOf(d), teacher: !!d.teacher, center: !!d.center });
+      if (d) m.set(u, { badge: badgeOf(d), teacher: !!d.teacher, center: !!d.center, senior: d.rank === 'senior' });
     });
   }
   return m;
@@ -172,6 +172,7 @@ async function withBadges(env, items) {
     it.ab = (v && v.badge) || null;
     if (v && v.teacher) it.tch = 1;
     if (v && v.center) it.ctr = 1;
+    if (v && v.senior) it.sr = 1;
   }
   return items;
 }
@@ -179,7 +180,7 @@ async function withBadges(env, items) {
 function pubUser(u) {
   if (!u) return null;
   const badge = badgeOf(u);
-  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, teacher: !!u.teacher, center: !!u.center, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
+  return { id: u.id, handle: u.h, name: u.n, bio: u.bio || '', c: u.c, hue: u.hue || 0, av: u.av || '', verified: !!badge, badge, teacher: !!u.teacher, center: !!u.center, senior: u.rank === 'senior' || u.senior === true, int: u.int || [], intDone: !!(u.intAsked || (u.int || []).length) };
 }
 
 async function bulk(env, keys) {
@@ -612,7 +613,7 @@ export async function handleApi(request, env, url, ctx) {
     return json({
       items: list.map((c) => {
         const mk = marks.get(c.uid) || {};
-        return { ...c, av: avs.get(c.uid) || '', badge: mk.badge || null, teacher: mk.teacher ? 1 : 0, center: mk.center ? 1 : 0 };
+        return { ...c, av: avs.get(c.uid) || '', badge: mk.badge || null, teacher: mk.teacher ? 1 : 0, center: mk.center ? 1 : 0, senior: mk.senior ? 1 : 0 };
       }),
     });
   }
@@ -1524,7 +1525,24 @@ export async function handleApi(request, env, url, ctx) {
     const people = [];
     const seenH = new Set();
     let cursor;
-    for (let page = 0; page < 3; page++) {
+    if (dbOn(env)) {
+      try {
+        const like = '%' + q.replace(/[%_]/g, '') + '%';
+        const rows = await env.DB.prepare(
+          'SELECT id,handle,name FROM users WHERE lower(handle) LIKE ? OR lower(name) LIKE ? ORDER BY fc DESC LIMIT 40'
+        ).bind(like, like).all();
+        for (const row of rows.results || []) {
+          if (seenH.has(row.handle)) continue;
+          seenH.add(row.handle);
+          const u = await userById(env, row.id);
+          if (!u) continue;
+          if (who === 'following' && !fg.has(u.id)) continue;
+          people.push(pubUser(u));
+          if (people.length >= 12) break;
+        }
+      } catch (e) {}
+    }
+    for (let page = 0; page < 3 && people.length < 12; page++) {
       const listed = await env.KV.list({ prefix: 'h:', cursor, limit: 1000 });
       for (const k of listed.keys) {
         const handle = k.name.slice(2);

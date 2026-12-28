@@ -55,6 +55,7 @@ function badgeHtml(b) {
 function acctChip(o) {
   if (!o) return '';
   if (o.center) return '<span class="tChip cChip">سنتر</span>';
+  if (o.senior) return '<span class="tChip sChip">مدرّس مخضرم</span>';
   if (o.teacher) return '<span class="tChip">مدرّس</span>';
   return '';
 }
@@ -494,7 +495,7 @@ function itemEl(v, i) {
     ${landscape ? `<button class="fsBtn" data-act="fs" aria-label="${t('feed.fullscreen')}">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></svg><span>${t('feed.fullscreen')}</span></button>` : ''}
     <div class="meta">
-      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}${acctChip({ teacher: v.tch, center: v.ctr })}${photoPost ? `<span class="pTag"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 5-4.5 4 3.5 3-2.5 3 3"/></svg>صورة</span>` : ''}</a>
+      <a class="who" data-act="prof"><i class="av avWrap" style="${avStyle(v.handle)}">${v.av ? `<img class="cmFace" src="${v.av}" alt="">` : face(v.name, v.handle)}${avBadge(v.ab)}</i><span dir="ltr">@${escapeHtml(v.handle)}</span>${badgeHtml(v.ab)}${acctChip({ teacher: v.tch, center: v.ctr, senior: v.sr })}${photoPost ? `<span class="pTag"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 5-4.5 4 3.5 3-2.5 3 3"/></svg>صورة</span>` : ''}</a>
       ${v.beta || v.tn ? `<div class="tagsRow">${v.beta ? `<span class="betaTag">Beta</span>` : ''}${v.tn ? `<span class="teachTag">${escapeHtml(v.tn)}</span>` : ''}</div>` : ''}
       <p class="cap">${escapeHtml(v.cap)}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -1252,7 +1253,7 @@ async function loadAdmUsers() {
   el.innerHTML = `<button class="primary" id="tgImport" style="margin:4px 0 10px">استورد آخر منشورات قناة السنتر (تيليجرام)</button>` + items.map((u) => `
     <div class="row" style="align-items:flex-start">
       <div class="body">
-        <div class="t1">${escapeHtml(u.name || u.handle)} ${badgeHtml(u.bm)}${u.center ? '<span class="tChip cChip">سنتر</span>' : u.teacher ? '<span class="tChip">مدرّس</span>' : ''}
+        <div class="t1">${escapeHtml(u.name || u.handle)} ${badgeHtml(u.bm)}${u.center ? '<span class="tChip cChip">سنتر</span>' : u.rank === 'senior' ? '<span class="tChip sChip">مدرّس مخضرم</span>' : u.teacher ? '<span class="tChip">مدرّس</span>' : ''}
           ${u.banned ? '<span class="tChip" style="background:rgba(255,0,4,.16);color:#ff5a5d;border-color:rgba(255,0,4,.5)">محظور</span>' : ''}</div>
         <div class="t2"><span dir="ltr">@${escapeHtml(u.handle)}</span> · ${u.posts} بوست · إنذارات: ${u.warns || 0}${u.warnsTotal ? ' (إجمالي ' + u.warnsTotal + ')' : ''}</div>
         <div class="chips" style="margin-top:8px">

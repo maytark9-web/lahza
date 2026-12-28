@@ -134,6 +134,7 @@ h2{font-size:17px}
 .vBadge{display:inline-block;width:17px;height:17px;margin-inline-start:5px;vertical-align:-3px;line-height:0}
 .vBadge svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
 .tChip{display:inline-block;margin-inline-start:5px;padding:1px 7px;border-radius:999px;background:rgba(226,174,56,.16);color:#E2AE38;font-size:10.5px;font-weight:700;vertical-align:1px;border:1px solid rgba(226,174,56,.5);letter-spacing:.2px}
+.tChip.sChip{background:rgba(53,208,165,.16);color:#3FE0B4;border-color:rgba(53,208,165,.55)}
 .tChip.cChip{background:rgba(139,124,255,.16);color:#A99BFF;border-color:rgba(139,124,255,.5)}
 .vb-gold{color:#E2AE38}.vb-blue{color:#37A9EA}.vb-black{color:#121212}
 .avWrap{position:relative}
